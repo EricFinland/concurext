@@ -21,4 +21,4 @@ The primary delivery channel is each agent's native hook system (Claude Code, Co
 ## Consequences
 
 - One adapter per vendor. Vendors without context-injecting hooks get observation through the FS watcher and notices only through MCP pull.
-- We depend on hook APIs that change. Mitigated by `shontext doctor` and re-verifying `research/agent-hooks.md` each milestone.
+- We depend on hook APIs that change. Mitigated by `concurext doctor` and re-verifying `research/agent-hooks.md` each milestone.

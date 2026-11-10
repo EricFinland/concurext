@@ -11,8 +11,8 @@ Month numbers count from the start of building, not from a calendar date.
 Build the measuring stick before the product.
 
 - Repo tooling: TypeScript, Node 22+, vitest, biome, CI on Windows, macOS and Linux.
-- Benchmark fixture repo and scenario runner (see `benchmark.md`), runnable with Shontext off. Record the baseline.
-- `shontext hook <event>` shim that only logs stdin to a file, installed into Claude Code. Use it for a week of real work to collect real hook payloads (save sanitized samples as test fixtures).
+- Benchmark fixture repo and scenario runner (see `benchmark.md`), runnable with Concurext off. Record the baseline.
+- `concurext hook <event>` shim that only logs stdin to a file, installed into Claude Code. Use it for a week of real work to collect real hook payloads (save sanitized samples as test fixtures).
 
 **Exit:** baseline benchmark numbers recorded; 20+ real hook payload fixtures committed.
 
@@ -26,7 +26,7 @@ Build the measuring stick before the product.
 - Relevance engine (touch sets, relevance rule, priorities, budgets, watermarks).
 - Leases (auto acquire, renew, expire, release).
 - Notice renderer with the security preamble and sanitizer (ADR 0005), with injection tests.
-- `shontext init` (writes Claude Code hook config), `shontext status`, `shontext board`, `shontext doctor`.
+- `concurext init` (writes Claude Code hook config), `concurext status`, `concurext board`, `concurext doctor`.
 - Claude Code plugin packaging.
 
 **Exit:**
@@ -48,7 +48,7 @@ Build the measuring stick before the product.
 ## M3: Cursor and polish (month 5)
 
 - Cursor adapter (post-edit delivery).
-- `shontext status --watch` terminal UI, OS notifications for human escalation.
+- `concurext status --watch` terminal UI, OS notifications for human escalation.
 - Contract-bearing non-code files: SQL migrations, OpenAPI, package manifests (whole-file granularity).
 - Public alpha decision point: open-source the core or stay private (see `open-questions.md`).
 

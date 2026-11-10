@@ -1,10 +1,10 @@
-# Shontext
+# Concurext
 
 Shared awareness for parallel AI coding agents.
 
 When you run several coding agents at once (Claude Code, Codex, Cursor), each in its own worktree, they cannot see each other. One changes a function signature while another writes new callers of the old one. Two of them build the same rate limiter. Nobody finds out until the merge breaks.
 
-Shontext is a local daemon that watches every agent session, keeps a symbol-level map of who is touching what and why, and drops a short, structured notice into an agent's context **only when its work overlaps with another agent's**. No overlap, no tokens spent.
+Concurext is a local daemon that watches every agent session, keeps a symbol-level map of who is touching what and why, and drops a short, structured notice into an agent's context **only when its work overlaps with another agent's**. No overlap, no tokens spent.
 
 **Status:** design phase. No code yet.
 

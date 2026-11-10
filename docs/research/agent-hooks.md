@@ -40,8 +40,8 @@ Output shapes:
 { "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": "..." } }
 ```
 
-- `PreToolUse` can also return `updatedInput` to rewrite tool arguments. Shontext must never use this.
-- `PostToolUse` supports `updatedToolOutput` and top-level `{"decision":"block","reason":"..."}`. Shontext does not use either.
+- `PreToolUse` can also return `updatedInput` to rewrite tool arguments. Concurext must never use this.
+- `PostToolUse` supports `updatedToolOutput` and top-level `{"decision":"block","reason":"..."}`. Concurext does not use either.
 - Exit code 2 is a blocking error with stderr fed back to Claude. The shim must never exit 2 (fail open, exit 0).
 
 ### Hook input (stdin JSON)
@@ -58,14 +58,14 @@ Common: `session_id`, `prompt_id`, `transcript_path`, `cwd`, `permission_mode`, 
 
 ### Timeouts and configuration
 
-- Default timeouts are generous (600 s for command hooks; 30 s for command hooks on `UserPromptSubmit`). Shontext enforces its own 300 ms budget in the shim regardless.
+- Default timeouts are generous (600 s for command hooks; 30 s for command hooks on `UserPromptSubmit`). Concurext enforces its own 300 ms budget in the shim regardless.
 - `SessionEnd` has a very small shared budget (about 1.5 s). Keep it a fire-and-forget POST.
 - Config locations, merged: `~/.claude/settings.json`, `.claude/settings.json`, `.claude/settings.local.json`, managed policy, plugin `hooks/hooks.json` (with `${CLAUDE_PLUGIN_ROOT}`), skill and subagent frontmatter.
 - Matchers: `"*"`/empty = all; `Edit|Write` = exact list; other characters = unanchored JS regex.
 
-### Plan for Shontext
+### Plan for Concurext
 
-Ship as a Claude Code plugin with `hooks/hooks.json` plus MCP server config. `shontext init` can alternatively write `.claude/settings.local.json` (not committed) for people who do not use plugins.
+Ship as a Claude Code plugin with `hooks/hooks.json` plus MCP server config. `concurext init` can alternatively write `.claude/settings.local.json` (not committed) for people who do not use plugins.
 
 ---
 

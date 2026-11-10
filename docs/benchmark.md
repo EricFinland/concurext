@@ -12,9 +12,9 @@ A small but realistic app kept in `bench/fixture/` (or a separate repo): TypeScr
 
 1. Create N git worktrees of the fixture from a fixed commit.
 2. Start N headless agent sessions in parallel, one per worktree, each with a scripted task prompt (Claude Code headless mode first, Codex later).
-3. Mode A: Shontext off. Mode B: Shontext on.
+3. Mode A: Concurext off. Mode B: Concurext on.
 4. When all sessions finish (or hit a time/token cap), merge all branches in order, run typecheck and tests.
-5. Collect: Shontext event log, notices delivered, tokens per session (from agent usage output), hook latency, final merge result.
+5. Collect: Concurext event log, notices delivered, tokens per session (from agent usage output), hook latency, final merge result.
 6. Repeat each scenario K times (start with K=5; agents are nondeterministic).
 
 Cost control: cap each session's turns and tokens; use a cheaper model for scenarios where model quality is not the variable.
@@ -34,7 +34,7 @@ Cost control: cap each session's turns and tokens; use a cheaper model for scena
 
 - Catch rate per scenario (mode B), and broken-merge rate (mode A vs B).
 - False-positive notices (S4, and notices in other scenarios unrelated to the planted collision).
-- Injected tokens per session-hour; total tokens per scenario (mode A vs B). Shontext should not raise total tokens; ideally it lowers them by avoiding rework.
+- Injected tokens per session-hour; total tokens per scenario (mode A vs B). Concurext should not raise total tokens; ideally it lowers them by avoiding rework.
 - Hook latency p50/p95 per event type, on Windows and one Unix OS.
 - Canary run time.
 

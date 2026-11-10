@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://shontext.local/schemas/event.schema.json",
-  "title": "Shontext event (v1)",
+  "$id": "https://concurext.local/schemas/event.schema.json",
+  "title": "Concurext event (v1)",
   "description": "Envelope for every event the daemon records or relays. See docs/design.md section 6.",
   "type": "object",
   "required": ["v", "id", "ts", "repo", "session", "type", "data"],
