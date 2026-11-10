@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shontext.local/schemas/event.schema.json",
+  "title": "Shontext event (v1)",
+  "description": "Envelope for every event the daemon records or relays. See docs/design.md section 6.",
+  "type": "object",
+  "required": ["v", "id", "ts", "repo", "session", "type", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "const": 1 },
+    "id": { "type": "string", "description": "ULID", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "ts": { "type": "string", "format": "date-time" },
+    "repo": { "type": "string", "description": "Repo identity: git common dir path (local) or hash of normalized origin URL (relay)" },
+    "session": { "type": "string", "description": "<vendor>:<vendor session id>, or fs:<workspace> for agents without hooks", "pattern": "^[a-z0-9-]+:.+$" },
+    "workspace": { "type": "string" },
+    "branch": { "type": "string" },
+    "type": {
+      "enum": [
+        "session.started",
+        "session.heartbeat",
+        "session.ended",
+        "intent.declared",
+        "touch",
+        "contract.changed",
+        "lease.acquired",
+        "lease.renewed",
+        "lease.released",
+        "lease.expired",
+        "canary.result",
+        "notice.delivered"
+      ]
+    },
+    "data": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "session.started" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["vendor"],
+            "properties": {
+              "vendor": { "enum": ["claude-code", "codex", "cursor", "fs", "other"] },
+              "model": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "session.ended" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": { "reason": { "enum": ["hook", "heartbeat_timeout", "manual"] } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "intent.declared" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["text", "source"],
+            "properties": {
+              "text": { "type": "string", "maxLength": 160 },
+              "source": { "enum": ["prompt", "todo", "mcp"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "touch" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["symbols", "mode", "file"],
+            "properties": {
+              "symbols": { "type": "array", "items": { "$ref": "#/$defs/symbolId" } },
+              "mode": { "enum": ["read", "edit"] },
+              "file": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "contract.changed" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["symbol", "kind"],
+            "properties": {
+              "symbol": { "$ref": "#/$defs/symbolId" },
+              "kind": { "enum": ["signature", "type", "added", "removed", "reverted"] },
+              "before": { "type": ["string", "null"] },
+              "after": { "type": ["string", "null"] },
+              "before_hash": { "type": ["string", "null"] },
+              "after_hash": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "enum": ["lease.acquired", "lease.renewed", "lease.released", "lease.expired"] } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["symbol"],
+            "properties": {
+              "symbol": { "$ref": "#/$defs/symbolId" },
+              "expires_at": { "type": "string", "format": "date-time" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "canary.result" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["status"],
+            "properties": {
+              "status": { "enum": ["clean", "conflict", "check_failed", "error", "skipped"] },
+              "conflicts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "file": { "type": "string" },
+                    "sessions": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              },
+              "failures": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "file": { "type": "string" },
+                    "line": { "type": "integer" },
+                    "message": { "type": "string", "maxLength": 500 },
+                    "sessions": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "notice.delivered" } } },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": ["notice_id", "to_session", "tokens"],
+            "properties": {
+              "notice_id": { "type": "string" },
+              "to_session": { "type": "string" },
+              "priority": { "enum": ["P0", "P1", "P2", "P3", "P4"] },
+              "tokens": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "symbolId": {
+      "type": "string",
+      "description": "<repo-relative path>#<kind>:<qualified name>, or <path>#file",
+      "pattern": "^[^#]+#(file|[a-z]+:.+)$"
+    }
+  }
+}
