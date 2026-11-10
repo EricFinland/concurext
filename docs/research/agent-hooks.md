@@ -51,7 +51,12 @@ Common: `session_id`, `prompt_id`, `transcript_path`, `cwd`, `permission_mode`, 
 - Tool events add `tool_name`, `tool_input`, `tool_use_id`.
 - `Edit` tool_input: `file_path`, `old_string`, `new_string`, `replace_all`.
 - `Write` tool_input: `file_path`, `content`.
-- `MultiEdit`: UNCONFIRMED whether it still exists. Check the current built-in tool list and handle any multi-edit tool generically (list of old/new pairs).
+- `MultiEdit`: not in the hooks or tools reference as of 2026-11-10. The adapter still accepts it generically (list of old/new pairs) in case it is around.
+- `Read` tool_input: `file_path`, `offset`, `limit`.
+- `NotebookEdit` exists, but its hook `tool_input` shape is not documented. Not handled.
+- **Todo tool (2026-11-10):** `TodoWrite` is off by default on current models in favor of `TaskCreate`, `TaskGet`, `TaskList` and `TaskUpdate`. Their `tool_input` field names are not documented. The adapter handles `TodoWrite` only. Capture real payloads (`concurext capture on`) before adding the task tools.
+- `PostToolUse` also carries `tool_response`. Common fields now include `effort`, and `permission_mode` can be `auto` or `dontAsk`.
+- File paths reach hooks with backslash separators on Windows.
 - `SessionStart` adds `source` (`startup | resume | clear | compact | fork`), optionally `model`.
 - `UserPromptSubmit` adds `prompt`.
 - No documented worktree field: derive from `cwd` with `git rev-parse --show-toplevel` and `--git-common-dir` (cache per cwd in the daemon).
@@ -61,7 +66,10 @@ Common: `session_id`, `prompt_id`, `transcript_path`, `cwd`, `permission_mode`, 
 - Default timeouts are generous (600 s for command hooks; 30 s for command hooks on `UserPromptSubmit`). Concurext enforces its own 300 ms budget in the shim regardless.
 - `SessionEnd` has a very small shared budget (about 1.5 s). Keep it a fire-and-forget POST.
 - Config locations, merged: `~/.claude/settings.json`, `.claude/settings.json`, `.claude/settings.local.json`, managed policy, plugin `hooks/hooks.json` (with `${CLAUDE_PLUGIN_ROOT}`), skill and subagent frontmatter.
-- Matchers: `"*"`/empty = all; `Edit|Write` = exact list; other characters = unanchored JS regex.
+- Matchers: `"*"`/empty = all; `Edit|Write` = exact list; other characters = unanchored JS regex. `UserPromptSubmit` has no matcher support and always fires.
+- `additionalContext` must be nested inside `hookSpecificOutput`. At the top level it is silently ignored.
+- **Windows (2026-11-10):** command hooks run through Git Bash by default, or PowerShell when Git Bash is not installed (a `shell` field chooses). Quote paths with double quotes. Shell profile output can reach stdout ahead of the hook's JSON under Git Bash.
+- **Re-verified 2026-11-10** (Claude Code section only, again partly through a summarizer). Still to confirm in a live session: that `PreToolUse` accepts `additionalContext` with no `permissionDecision`. The docs imply it and the adapter relies on it.
 
 ### Plan for Concurext
 

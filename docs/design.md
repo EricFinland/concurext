@@ -491,3 +491,36 @@ Dogfood metric: the builder uses it daily on their own multi-agent work and woul
 - UI polish of `concurext status --watch`.
 
 Open questions that need a product decision are in `open-questions.md`.
+
+---
+
+## 18. Builder's calls made in the first slice (2026-11-10)
+
+Made while building, within section 17 or where the design was silent. The owner may revisit any of them.
+
+- **Baseline on the default branch.** `git merge-base HEAD <default>` follows every new commit when the workspace is itself on the default branch, which would make committed changes look reverted. In that case the baseline is the merge base with `origin/<default>` when it exists, otherwise the HEAD seen when the daemon first met the workspace.
+- **Reverts after delivery.** Section 6.4 withdraws undelivered notices on a revert. A peer that already received the change also gets one P0 notice saying it was reverted, since it may have adapted to it.
+- **Contract text.** Default parameter values are part of a signature. A class contract is its header plus public fields. Each public method is its own symbol, so one changed method produces one notice, not two.
+- **Files with syntax errors** are skipped for contract diffing until they parse again, to avoid phantom "removed" contracts mid-edit.
+- **References.** Relative imports are resolved exactly. Aliased imports (`@/x/y`) cannot be resolved without the project's build config, so they match on a path suffix.
+- **Edit overlap, both directions.** When a session starts editing a file a peer already edited, both get one P2 notice per file. If a symbol-level lease notice already covers that pair and file, the file-level one is skipped.
+- **Board changes.** Only a peer joining, leaving or changing intent re-sends the board. Lease changes do not.
+- **Session liveness.** A session with no hook call for 30 minutes is ended with reason `heartbeat_timeout`.
+- **Todo intent holds.** A todo-sourced intent younger than 30 minutes is not replaced by a prompt-sourced one.
+- **Duplicate intent threshold** is 0.5 Jaccard with at least two shared words. This is a placeholder until it is tuned on benchmark S2.
+- **Delivery and timeouts.** The shim tells the daemon its remaining time budget. The daemon delivers nothing once that has run out or the shim has hung up, so a notice is never marked delivered without reaching the agent.
+- **Heartbeats are not stored as events.** Every hook call updates the session's last-seen time and renews its leases, but one event row per call would only add noise.
+- **Daemon lifetime.** It exits on its own after 2 hours with no sessions and no hook calls.
+- **`init` targets.** Project scope writes `.claude/settings.local.json`, which is per worktree. `--user` writes `~/.claude/settings.json` and covers every worktree at once.
+
+### Relay slice (same day, see ADR 0007 for the trust model)
+
+- **Snapshots, not an event stream.** Section 12 says the relay "forwards events and keeps the last state per repo". The first slice sends only state: each daemon publishes a snapshot of its local sessions per repo, on change (debounced 250 ms) and every 45 seconds. The relay keeps the latest per member.
+- **Mirrored sessions.** A teammate's sessions are stored locally as ordinary session, lease, delta and touch rows marked with the member id, so the single-machine relevance rules apply unchanged. Notices are only ever generated for local sessions: each machine works out what its own agents need from the mirrored state.
+- **Repo identity stays the git common dir locally.** The origin URL is used only to pick the team and channel. The glossary's "hash of the normalized origin URL" is the channel side of that.
+- **Clock skew.** Each snapshot carries the sender's clock. The receiver shifts lease expiry and last-seen times by the difference.
+- **Liveness.** A machine that goes quiet is forgotten the same way a local session is: its leases expire on their own TTL and its sessions after 30 minutes without a snapshot.
+- **Peer labels** for mirrored sessions carry the member's verified GitHub login, for example `claude-code:7f3a91c2@alice`. It is still reduced to letters, digits, dot, dash and underscore before it is shown anywhere.
+- **Losing access is visible.** When a verified peer publishes something that is not wrapped for this machine, what was mirrored from them is dropped instead of being left to go stale.
+- **Team settings live in `concurext.toml`** under `[team]`, the first part of that file to exist. The member list is re-read at most every 15 seconds, on hook activity or the 45 second heartbeat.
+- **Workspaces are sent as opaque hashes**, never as paths.

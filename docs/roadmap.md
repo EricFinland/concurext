@@ -4,6 +4,31 @@ Each milestone has exit criteria. Do not start the next milestone until the curr
 
 Month numbers count from the start of building, not from a calendar date.
 
+## Progress
+
+**2026-11-10.** At the owner's request the first build session went for a visible end-to-end slice instead of finishing M0 first. Built, with tests:
+
+- M0: repo tooling and CI config (not yet run on GitHub), raw hook payload capture (`concurext capture on`).
+- M1: daemon, store, localhost API with token, auto-start, fail-open shim, repo identity, indexer for TypeScript and Python, intent capture, relevance engine, leases, notice renderer and sanitizer with injection tests, `init` and `status`.
+
+Still open before M1 can exit:
+
+- M0: benchmark fixture and runner with real headless agents, baseline numbers, 20+ real hook payload fixtures.
+- M1: FS watcher, `concurext doctor`, plugin packaging, `concurext.toml`, hook latency measured on more than a demo run, two weeks of daily use.
+
+No M1 exit criterion has been measured yet. The scripted scenarios in the test suite (S1, S3, S4, S5) show the mechanics work. They do not measure catch rate with real agents.
+
+**2026-11-10, later the same day.** The owner moved the relay ahead of canary merges and the Codex and Cursor adapters, because the motivating case is two people on two machines. A first slice of M4 is built, with tests (see ADR 0006 for the trust model and its gaps):
+
+- Relay server (WebSocket), repo channels, latest snapshot per member for late joiners.
+- End-to-end encryption with a per-repo team key, signed envelopes, self-certifying member ids.
+- Daemon keeps working when the relay is down, reconnects and resyncs.
+- `concurext team create|join|invite|list|leave` and `concurext relay`.
+
+**2026-11-10, third round.** The owner asked for GitHub sign-in, automatic attachment to a repo, and easy adding and removing of members. The invite and team-key model was replaced the same day (ADR 0007 supersedes ADR 0006): identity is an SSH signature checked against GitHub's public key listing, the member list is committed in `concurext.toml`, and each snapshot is encrypted per member, so removal needs no key rotation. `concurext login` and `concurext team init|add|remove|sync|list` replace the invite commands.
+
+Still open in M4: sign-in for people without an SSH key on GitHub (OAuth or a gist proof), hosts other than GitHub, `privacy: strict`, a self-host container, a hosted instance, relay persistence. The M4 exit test (two real machines, four agents, benchmark S1 to S3) has not been run. The scripted two-machine scenarios pass on one computer over localhost.
+
 ---
 
 ## M0: Skeleton and benchmark (weeks 1 to 2)
