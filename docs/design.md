@@ -217,7 +217,7 @@ SQLite file per machine at `~/.concurext/state.db`, WAL mode. Tables (indicative
 
 Sources, in priority order:
 
-1. **The agent's own todo list.** Claude Code's todo tool calls are visible to post-tool hooks and contain the agent's current plan in its own words. Free, accurate, updated as work progresses. Take the in-progress item as the current intent.
+1. **The agent's own todo list.** Claude Code's todo tool calls are visible to post-tool hooks and contain the agent's current plan in its own words. Free, accurate, updated as work progresses. Take the in-progress item as the current intent. (Current Claude Code, 2.1.291, has no `TodoWrite`: its plan lives in the task tools `TaskCreate` and `TaskUpdate`, which Concurext reads instead. See section 18.)
 2. **The user's prompt** (prompt-submit hook). Reduce to one line of at most 160 characters. v1: first sentence, truncated, with the leading filler stripped. Optional: if the user configures an API key, summarize with a small fast model. Off by default.
 3. **Explicit declaration** via MCP tool `concurext_declare_intent`.
 
@@ -266,7 +266,7 @@ A workspace that merely contains code referencing X, without S having edited or 
 
 - **Session start:** the board (max 300 tokens).
 - **Prompt submit:** board delta plus pending P2/P3 notices, plus duplicate check for the new intent.
-- **Before an edit/write tool call:** P0/P1 for the symbols being edited. The edit region is found by locating the tool's `old_string` (or the whole file for writes) in the current file and mapping it to symbol ranges.
+- **Before an edit/write tool call:** P0/P1 for the symbols being edited. The edit region is found by locating the tool's `old_string` (or the whole file for writes) in the current file and mapping it to symbol ranges. (Builder finding, 2026-12-13: Claude Code shows `PreToolUse` context to the model only after the tool's result, so without a `permissionDecision` this notice is read after the edit. See section 18 and open question 9.)
 - **After a tool call:** pending P0 notices that arrived while the tool ran.
 
 Exact hook names and output shapes per vendor: `research/agent-hooks.md`.
@@ -348,7 +348,7 @@ Shipped as a Claude Code plugin (hooks plus MCP server registration) and install
 | `SessionStart` | register session, deliver board | `additionalContext` |
 | `UserPromptSubmit` | capture intent, deliver P2/P3 and board delta | `additionalContext` |
 | `PreToolUse` (matcher `Edit\|Write` plus any multi-edit tool) | map edit region to symbols, leases, deliver P0/P1 | `additionalContext`; `permissionDecision: deny` only in enforce mode |
-| `PostToolUse` (same matcher plus the read tool and the todo tool) | re-index, contract diff, record file reads for `R(S)`, intent from todos, deliver late P0 | `additionalContext` |
+| `PostToolUse` (same matcher plus the read tool and the todo or task tools) | re-index, contract diff, record file reads for `R(S)`, intent from todos or tasks, deliver late P0 | `additionalContext` |
 | `SessionEnd` | release leases | none (tight time budget, keep it trivial) |
 | `WorktreeCreate` / `CwdChanged` | track workspace changes | none |
 
@@ -387,7 +387,7 @@ Optional pre-commit hook (`concurext init --git-hook`): warns when committing ch
 
 ## 12. Phase B: multi-machine relay
 
-- **Relay:** small WebSocket server. Daemons connect, authenticate, subscribe to their repo identity (hash of normalized origin URL). The relay forwards events and keeps the last state per repo so late joiners get the current board. Self-hostable as a single binary or container. A hosted version is the paid product.
+- **Relay:** small WebSocket server. Daemons connect, authenticate, subscribe to their repo identity (hash of normalized origin URL). The relay forwards events and keeps the last state per repo so late joiners get the current board. Self-hostable as a single binary or container. A hosted version is the paid product. (Superseded 2026-12-13: Concurext is open source under MIT and the owner will not host a relay. Each team runs its own, see `self-hosting-relay.md` and open questions 1 and 7.)
 - **What crosses the wire:** session metadata, symbol IDs, contract text (signatures), intent one-liners, lease state, canary summaries. **Never file contents or diffs.** A `privacy: strict` mode sends only symbol IDs and contract hashes (peers then see "contract changed" without the new signature).
 - **Trust model (initial call, refine at the start of M4):**
   - Each member's daemon has its own **signing key pair** (Ed25519). Every event is signed by its sender, so receivers can verify who sent it. The relay keeps a directory of member public keys, bound to their GitHub identity.
@@ -524,3 +524,15 @@ Made while building, within section 17 or where the design was silent. The owner
 - **Losing access is visible.** When a verified peer publishes something that is not wrapped for this machine, what was mirrored from them is dropped instead of being left to go stale.
 - **Team settings live in `concurext.toml`** under `[team]`, the first part of that file to exist. The member list is re-read at most every 15 seconds, on hook activity or the 45 second heartbeat.
 - **Workspaces are sent as opaque hashes**, never as paths.
+
+### Findings from the real-session harness (2026-12-13)
+
+The harness (`real-session-test.md`) runs the real Claude Code CLI (2.1.291, Windows) in two worktrees of a throwaway repo. So far it has only run against a scripted local model: hooks, board and notices are verified end to end, but no run with a real model has been made. What it found, against this design:
+
+- **Pre-edit context arrives after the edit.** Claude Code attaches `PreToolUse` `additionalContext` after the tool's result, in the same message as the `PostToolUse` context. The "before an edit" delivery point in section 8.4 therefore does not hold: a P1 lease notice is read once the edit has landed. Getting the model to reconsider first would need `permissionDecision: "ask"` or `"deny"`. Left to the owner (open question 9).
+- **P2 needs a turn boundary.** P2 waits for `SessionStart` or `UserPromptSubmit`. A headless `claude -p` session has one prompt, so its P2 notices stay pending for its whole life. In S1, agent B read the file defining the changed symbol before writing a stale caller, and that read only produced a P2. Whether such a read should be P1 is open question 10.
+- **Hook latency on Windows.** Hooks that inject context took about 370 ms p50 and 460 ms max end to end, as measured by Claude Code, against the 150 ms p95 target in section 15. About 45 ms is Git Bash and about 90 ms Node startup; the rest is daemon work (parsing, git) on hooks that produce notices. The earlier 115 ms p95 was for hooks that inject nothing. Section 14's fallback (a compiled shim) would only address the startup part.
+- **Intent comes from the task tools.** Current Claude Code offers neither `TodoWrite` nor `MultiEdit`. The adapter reads `TaskCreate` and `TaskUpdate`, and the daemon remembers each session's task subjects so that `TaskUpdate` with status `in_progress` becomes the intent. `init` adds the task tools to the `PostToolUse` matcher, so existing installs must re-run `concurext init` to pick it up.
+- **A home folder that is a git repo.** Repo identity comes from `git rev-parse --git-common-dir` (glossary, section 4), so when the home folder is itself a repo, every folder under it that is not its own repo looks like part of it. Left to the owner (open question 11).
+- **Repos with no commits.** A brand-new repo is not recognized until its first commit.
+- **Native install scripts.** Section 14 picked WASM grammars to avoid native builds. The tree-sitter grammar packages still run a native install script on install, although only their WebAssembly files are used.

@@ -14,7 +14,7 @@ Month numbers count from the start of building, not from a calendar date.
 Still open before M1 can exit:
 
 - M0: benchmark fixture and runner with real headless agents, baseline numbers, 20+ real hook payload fixtures.
-- M1: FS watcher, `concurext doctor`, plugin packaging, `concurext.toml`, hook latency measured on more than a demo run, two weeks of daily use.
+- M1: FS watcher, `concurext doctor`, plugin packaging, `concurext.toml`, hook latency measured on more than a demo run, two weeks of daily use. (`doctor` and the plugin were built on 2026-12-13, see below.)
 
 No M1 exit criterion has been measured yet. The scripted scenarios in the test suite (S1, S3, S4, S5) show the mechanics work. They do not measure catch rate with real agents.
 
@@ -28,6 +28,29 @@ No M1 exit criterion has been measured yet. The scripted scenarios in the test s
 **2026-11-10, third round.** The owner asked for GitHub sign-in, automatic attachment to a repo, and easy adding and removing of members. The invite and team-key model was replaced the same day (ADR 0007 supersedes ADR 0006): identity is an SSH signature checked against GitHub's public key listing, the member list is committed in `concurext.toml`, and each snapshot is encrypted per member, so removal needs no key rotation. `concurext login` and `concurext team init|add|remove|sync|list` replace the invite commands.
 
 Still open in M4: sign-in for people without an SSH key on GitHub (OAuth or a gist proof), hosts other than GitHub, `privacy: strict`, a self-host container, a hosted instance, relay persistence. The M4 exit test (two real machines, four agents, benchmark S1 to S3) has not been run. The scripted two-machine scenarios pass on one computer over localhost.
+
+**2026-12-13.** The owner decided to release Concurext as open source under MIT, with nothing hosted by the owner (open questions 1 and 7). Built, with tests (142 in 10 files):
+
+- Packaging: MIT license and package metadata, install from GitHub through `npm pack` (a one-step `npm install -g github:...` does not work with npm 11.7), and a Claude Code plugin plus marketplace in this repo (`plugin/`, `.claude-plugin/marketplace.json`). The plugin registers the hooks and calls an installed `concurext`.
+- M0: CI on Linux, macOS and Windows with Node 22 and 24 (set up, not yet run on GitHub), Dependabot, LF line endings on every platform, test git processes isolated from the developer's machine.
+- M1: `concurext doctor`. Intent from Claude Code's task tools (`TaskCreate`, `TaskUpdate`), since current Claude Code (2.1.291) offers no `TodoWrite` or `MultiEdit`. `CONCUREXT_HOME` to move local state.
+- A real-session harness (`npm run real-session`, see `real-session-test.md`) that runs the real Claude Code CLI in two worktrees of a throwaway repo. This is a first step toward the M0 benchmark runner. It has only been run against a scripted local model (`--mock`): the standalone CLI on the build machine was signed out, so there are 0 runs with a real model. In mock mode every hook fired, the board and notices reached the model, and the daemon's delivery records matched the transcript. 11 hook payload fixtures from those runs are committed.
+
+What the harness found (also in design section 18 and `open-questions.md`):
+
+- Claude Code attaches `PreToolUse` context after the tool's result, so a pre-edit (P1) notice reaches the model after the edit has landed.
+- P2 notices wait for a prompt boundary, which a single-prompt headless session never has.
+- On Windows, hooks that inject context took about 370 ms p50 and 460 ms max end to end, against the 150 ms p95 target. The earlier 115 ms p95 was for hooks that inject nothing.
+- Existing installs must re-run `concurext init` to pick up the new `PostToolUse` matcher.
+- A home folder that is itself a git repo makes folders under it that are not repos look like part of it.
+- A brand-new repo with no commits is not recognized until its first commit.
+- The tree-sitter grammar packages run a native install script, although only their WebAssembly files are used.
+
+Still open:
+
+- M0: the benchmark runner with real headless agents and baseline numbers. A first real-model run of the harness (needs a signed-in CLI). 20+ real hook payload fixtures (11 so far).
+- M1: FS watcher, `concurext.toml` beyond `[team]`, hook latency within target on Windows for injecting hooks, a decision on pre-edit delivery, two weeks of daily use.
+- M4: as above, minus the hosted instance, which is no longer planned.
 
 ---
 
@@ -47,7 +70,7 @@ Build the measuring stick before the product.
 - Repo identity from `git rev-parse --git-common-dir`.
 - Indexer: tree-sitter for TypeScript and Python, symbol IDs, contract extraction and normalization, contract diffs.
 - FS watcher for registered workspaces.
-- Intent capture from prompts and the todo tool.
+- Intent capture from prompts and the todo tool (the task tools in current Claude Code).
 - Relevance engine (touch sets, relevance rule, priorities, budgets, watermarks).
 - Leases (auto acquire, renew, expire, release).
 - Notice renderer with the security preamble and sanitizer (ADR 0005), with injection tests.
@@ -75,7 +98,7 @@ Build the measuring stick before the product.
 - Cursor adapter (post-edit delivery).
 - `concurext status --watch` terminal UI, OS notifications for human escalation.
 - Contract-bearing non-code files: SQL migrations, OpenAPI, package manifests (whole-file granularity).
-- Public alpha decision point: open-source the core or stay private (see `open-questions.md`).
+- Public alpha decision point: open-source the core or stay private (see `open-questions.md`). Decided 2026-12-13: open source, MIT.
 
 **Exit:** one mixed session (Claude Code + Codex + Cursor on one repo) works end to end on the benchmark.
 
@@ -85,7 +108,7 @@ Build the measuring stick before the product.
 - GitHub OAuth, repo membership check.
 - End-to-end encryption with a team key; `privacy: strict` mode.
 - Daemon keeps working when the relay is down; reconnect and resync.
-- Self-host container. Hosted instance for paid plan.
+- Self-host container. Hosted instance for paid plan (not planned as of 2026-12-13: each team runs its own relay, see `open-questions.md` item 7).
 
 **Exit:** two machines, four agents, benchmark S1 to S3 pass across machines. Relay operator cannot read payloads (test with a relay-side dump).
 

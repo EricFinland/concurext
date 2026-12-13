@@ -6,6 +6,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/EricFinland/concurext/actions/workflows/ci.yml"><img src="https://github.com/EricFinland/concurext/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
+
+<p align="center">
   <a href="#install">Install</a> ·
   <a href="#see-it-run">Demo</a> ·
   <a href="#how-it-works">How it works</a> ·
@@ -63,7 +67,7 @@ That is the whole product: a notice like this, delivered **only when two agents'
 </table>
 
 > [!NOTE]
-> Early build. Works end to end for Claude Code, on one machine and across machines, with 99 tests. Not yet used on real multi-agent work. See [Status](#status).
+> Early build. Works end to end for Claude Code, on one machine and across machines, with 142 tests. The hooks, board and notices have been checked with the real Claude Code CLI driving a scripted model, but not yet with a real model or on real multi-agent work. See [Status](#status).
 
 ## Install
 
@@ -94,6 +98,8 @@ concurext init --user
 ```
 
 That adds the hooks to `~/.claude/settings.json`. Either way, start a new Claude Code session to pick them up.
+
+Run `init` again after upgrading Concurext. It replaces its own hook entries, and newer versions may listen to more tools (0.1.0 added Claude Code's task tools, for intent).
 
 ### Or as a Claude Code plugin
 
@@ -169,7 +175,7 @@ concurext daemon stop
 npm uninstall -g concurext
 ```
 
-If you used the plugin, run `claude plugin uninstall concurext@concurext` instead of the `init --remove` steps. Local state (the daemon database and log, and this machine's keys if you signed in) is in `~/.concurext`. Delete that folder to remove everything.
+If you used the plugin, run `claude plugin uninstall concurext@concurext` instead of the `init --remove` steps. Local state (the daemon database and log, and this machine's keys if you signed in) is in `~/.concurext`, or in the folder the `CONCUREXT_HOME` environment variable names if you set one. Delete that folder to remove everything.
 
 ## See it run
 
@@ -392,17 +398,18 @@ The relay verifies signatures and member ids (so nobody can overwrite another me
 
 ## Numbers
 
-Measured on one Windows 11 machine, from the scripted demo. A first reading, not a benchmark.
+Measured on one Windows 11 machine. A first reading, not a benchmark.
 
 | | |
 |---|---|
-| Hook latency, p50 / p95 | about 75 ms / 115 ms over 16 calls, including Node startup (design target: p95 under 150 ms) |
+| Hook latency, hooks that inject nothing | about 75 ms p50 / 115 ms p95 over 16 calls of the scripted demo, including Node startup (design target: p95 under 150 ms) |
+| Hook latency, hooks that inject a notice | about 370 ms p50 / 460 ms max end to end, as measured by Claude Code in the [real-session harness](docs/real-session-test.md) (mock mode, 3 runs). Over the target |
 | Tokens injected, agent with no overlap | 0 |
-| Tokens injected, agent that hit two collisions | 332 |
-| Tests | 99, including the hook shim and daemon run as separate processes, and two machines through a relay |
-| Code | about 5,700 lines of TypeScript, 5 runtime dependencies, no native builds |
+| Tokens injected, agent that hit two collisions | 332 in the scripted demo. 454 in the real-session harness (board, two P0 notices, one P1) |
+| Tests | 142 in 10 files, including the hook shim and daemon run as separate processes, hook payloads captured from real Claude Code, and two machines through a relay |
+| Code | about 6,700 lines of TypeScript, 5 runtime dependencies. Parsers run as WebAssembly |
 
-What has **not** been measured: catch rate with real agents, which is the number that matters. The benchmark for that is designed ([docs/benchmark.md](docs/benchmark.md)) and not built.
+What has **not** been measured: catch rate with real agents, which is the number that matters. The benchmark for that is designed ([docs/benchmark.md](docs/benchmark.md)) and not built. The [real-session harness](docs/real-session-test.md) is a first step toward it: it runs the real Claude Code CLI against a throwaway repo, so far only with a scripted local model.
 
 ## Commands
 
@@ -428,21 +435,30 @@ From a clone without a global install, run them as `node dist/cli/main.js <comma
 
 ## Status
 
-**Works, with tests:** the daemon, the fail-open shim, the Claude Code adapter, the TypeScript/JavaScript/Python indexer, contract deltas against the branch baseline, the relevance rules and budgets, advisory leases, intent capture from prompts and the todo tool, notices with the injection boundary, and teams across machines (GitHub sign-in, committed member list, per-member encryption, relay, late joiners, reconnect).
+**Works, with tests:** the daemon, the fail-open shim, the Claude Code adapter, the TypeScript/JavaScript/Python indexer, contract deltas against the branch baseline, the relevance rules and budgets, advisory leases, intent capture from prompts and from Claude Code's task tools (`TaskCreate`, `TaskUpdate`), notices with the injection boundary, `concurext doctor`, the Claude Code plugin and marketplace, and teams across machines (GitHub sign-in, committed member list, per-member encryption, relay, late joiners, reconnect).
+
+**Checked with the real Claude Code CLI:** the [real-session harness](docs/real-session-test.md) (`npm run real-session`) runs two headless Claude Code 2.1.291 sessions in two worktrees of a throwaway repo, with this build's hooks. With a scripted local model in place of the real one (`-- --mock`, free), every hook fired, the board and notices reached the model, and every notice the daemon recorded as delivered showed up in the transcript. It has **not** yet been run with a real model, so whether a real agent adapts to a notice is still open.
 
 **Not built yet:**
 
 - A filesystem watcher. Edits made through shell commands, formatters or a human in an IDE are not seen. Only the agent's edit, write and read tool calls are.
-- Canary merges (trial-merging all active worktrees and running your typecheck), the MCP server, Codex and Cursor adapters, `concurext doctor`, plugin packaging. `concurext.toml` so far only carries the `[team]` table.
-- The benchmark runner with real headless agents.
-- For teams: a hosted relay, a container image, sign-in for people without an SSH key on GitHub, hosts other than GitHub, a metadata-only privacy mode, relay persistence across restarts.
+- Canary merges (trial-merging all active worktrees and running your typecheck), the MCP server, Codex and Cursor adapters. `concurext.toml` so far only carries the `[team]` table.
+- The benchmark runner with real headless agents. The real-session harness is a first step toward it.
+- For teams: a container image, sign-in for people without an SSH key on GitHub, hosts other than GitHub, a metadata-only privacy mode, relay persistence across restarts. A hosted relay is not planned: each team runs its own.
 
 **Known rough edges:**
 
-- Not yet tried with real Claude Code sessions. The agents in the tests and demos are scripted.
+- Not yet run with a real model. The agents in the tests and demos are scripted, and the real-session harness has so far driven real Claude Code with a scripted model only.
+- A "before the edit" notice arrives after the edit. Claude Code attaches `PreToolUse` context after the tool's result, so a P1 lease notice reaches the model once its edit has already landed. Fine for awareness, not for prevention.
+- P2 notices wait for the next prompt. A headless session with a single prompt (`claude -p`) never has one, so its P2 notices stay pending.
+- Hooks that inject a notice are slow on Windows: about 370 ms p50 and 460 ms max end to end, against a 150 ms p95 target. Hooks that inject nothing are around 115 ms p95.
+- After upgrading, re-run `concurext init` to pick up new hook matchers (0.1.0 added the task tools on `PostToolUse`).
+- If your home folder is itself a git repo, folders under it that are not repos look like part of that repo to Concurext.
+- A brand-new repo with no commits is not recognized until its first commit.
+- The tree-sitter grammar packages run a native install script on install, although only their WebAssembly files are used.
 - A session that starts right after its daemon first connects to a team gets its board at its first prompt, not at session start.
 - Membership changes follow git: a machine applies one after it has pulled the commit.
-- CI is configured for Windows, macOS and Linux. Only Windows has been run.
+- CI is set up for Linux, macOS and Windows on Node 22 and 24, but has not run on GitHub yet. The full check passes locally on Windows.
 
 ## Development
 
@@ -450,18 +466,25 @@ From a clone without a global install, run them as `node dist/cli/main.js <comma
 npm run check
 ```
 
-Lint, typecheck, build and tests. The end-to-end tests run the compiled shim, and the team tests need `ssh-keygen`. Tests create real git repositories and worktrees in the system temp folder.
+Lint, typecheck, build and tests. The end-to-end tests run the compiled shim, and the team tests need `ssh-keygen`. Tests create real git repositories and worktrees in the system temp folder. CI runs the same command on Linux, macOS and Windows with Node 22 and 24.
+
+```bash
+npm run real-session -- --mock
+```
+
+Runs two real Claude Code sessions against a scripted local model, free. `-- --smoke` runs one cheap session against the real model (auth and hooks only), and no flag runs the full scenario with a real model, which costs money. See [docs/real-session-test.md](docs/real-session-test.md).
 
 ```
 src/
-  cli/         main (lazy dispatch), hook (the shim), init, status, team, daemon
+  cli/         main (lazy dispatch), hook (the shim), init, status, doctor, team, daemon
   daemon/      server (http), engine (sessions, leases, deltas, relevance, delivery), store
   index/       tree-sitter parsing, symbol ids, contract extraction and diffs
   relevance/   intent reduction and similarity, import and identifier references
   notices/     renderer and sanitizer
-  adapters/    claude-code
+  adapters/    claude-code, with hook payload fixtures captured from real Claude Code
   relay/       crypto, github (certificates), sshsig, roster, server, client, snapshot
-scripts/       demo.mjs, demo-team.mjs
+plugin/        Claude Code plugin (hooks only; calls the installed concurext)
+scripts/       demo.mjs, demo-team.mjs, real-session.mjs, mock-model.mjs
 ```
 
 ## Docs
@@ -472,6 +495,8 @@ scripts/       demo.mjs, demo-team.mjs
 | [docs/decisions/](docs/decisions/) | Decision records. [0005](docs/decisions/0005-peer-notices-are-data.md) is the injection boundary, [0007](docs/decisions/0007-github-identity-and-repo-roster.md) is the team trust model |
 | [docs/roadmap.md](docs/roadmap.md) | Milestones with exit criteria, and what was built out of order |
 | [docs/benchmark.md](docs/benchmark.md) | The scenario benchmark every milestone is meant to be measured on |
+| [docs/real-session-test.md](docs/real-session-test.md) | The real-session harness: real Claude Code against a throwaway repo, and what it found |
+| [docs/self-hosting-relay.md](docs/self-hosting-relay.md) | Running a relay for a team: TLS, what it can see |
 | [docs/research/agent-hooks.md](docs/research/agent-hooks.md) | Hook APIs for Claude Code, Codex and Cursor |
 | [docs/research/prior-art.md](docs/research/prior-art.md) | Existing tools and what to learn from them |
 | [docs/open-questions.md](docs/open-questions.md) | Decisions still to make |

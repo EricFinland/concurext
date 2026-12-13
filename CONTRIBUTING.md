@@ -16,7 +16,7 @@ npm ci
 npm run check
 ```
 
-That runs lint (Biome), typecheck, build and the tests. Tests create real git repositories, worktrees and daemons in the system temp folder and clean up after themselves. They never touch `~/.concurext` or `~/.claude`.
+That runs lint (Biome), typecheck, build and the tests, the same command CI runs on Linux, macOS and Windows with Node 22 and 24. Tests create real git repositories, worktrees and daemons in the system temp folder and clean up after themselves. They never touch `~/.concurext` or `~/.claude`.
 
 To try your build in Claude Code, run it from the clone: `node dist/cli/main.js init` in a test repo writes hooks that point at your working copy (or `npm link` to get a `concurext` command). Undo with `node dist/cli/main.js init --remove`.
 
@@ -31,6 +31,12 @@ npm run demo:team
 ```
 
 Three scripted agents in three worktrees, and two machines through a relay. Both work in a temp folder. Run them after changing anything in the engine, the notices or the relay.
+
+```bash
+npm run real-session -- --mock
+```
+
+Runs the real Claude Code CLI (it must be installed) in two worktrees of a throwaway repo, against a scripted local model, for free. Run it after changing the Claude Code adapter, `init` or the hook path. Without `--mock` it uses a real model and costs money. See [docs/real-session-test.md](docs/real-session-test.md).
 
 ## Read first
 
