@@ -6,6 +6,7 @@
 </p>
 
 <p align="center">
+  <a href="#install">Install</a> ·
   <a href="#see-it-run">Demo</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#the-injection-boundary">Injection boundary</a> ·
@@ -64,9 +65,111 @@ That is the whole product: a notice like this, delivered **only when two agents'
 > [!NOTE]
 > Early build. Works end to end for Claude Code, on one machine and across machines, with 99 tests. Not yet used on real multi-agent work. See [Status](#status).
 
+## Install
+
+You need Node.js 22.13 or newer, git, and [Claude Code](https://code.claude.com). Nothing is hosted: Concurext runs on your machine, and a team that wants to share across machines runs its own relay.
+
+```bash
+npm install -g github:EricFinland/concurext
+```
+
+That installs straight from this repository and builds it on your machine. Once the package is on npm, `npm install -g concurext` will do the same.
+
+### Turn it on
+
+In each repo or worktree you want covered:
+
+```bash
+concurext init
+```
+
+This writes the hooks to `.claude/settings.local.json` in the current worktree, which git ignores. To cover every repo on the machine at once instead:
+
+```bash
+concurext init --user
+```
+
+That adds the hooks to `~/.claude/settings.json`. Either way, start a new Claude Code session to pick them up.
+
+### Or as a Claude Code plugin
+
+This repository is also a Claude Code plugin marketplace. Instead of `init`, run these inside Claude Code:
+
+```
+/plugin marketplace add EricFinland/concurext
+```
+
+```
+/plugin install concurext@concurext
+```
+
+The plugin only registers the hooks. It still needs the `concurext` command from the install step, and stays silent when that is missing. Use the plugin or `init`, not both, or every event is reported twice.
+
+### Check it
+
+```bash
+concurext doctor
+```
+
+Checks Node, git, the repo, the hook config, the daemon and Claude Code, plus sign-in and relay reachability in a team repo. Anything wrong comes with a one-line fix.
+
+### Watch it
+
+Open two Claude Code sessions in two worktrees of one repo, then:
+
+```bash
+concurext status --watch
+```
+
+```
+shop  2 active session(s)
+  claude-code:bob00000 on feat/orders · this machine · seen 0s ago · 220 tokens injected/h
+    intent  Add an endpoint that returns a user's recent orders
+    editing src/pricing.ts#function:calculatePrice, src/api/orders.ts#function:recentOrders
+  claude-code:alice000@alice on feat/uuid-users · teammate · seen 1s ago
+    intent  Change user IDs from integers to UUID strings
+    editing src/routes/user.ts#function:getUser
+  Contract changes not yet merged
+    signature src/routes/user.ts#function:getUser
+      - async function getUser(id: number): Promise<User | undefined>
+      + async function getUser(id: string): Promise<User | undefined>
+
+Team shop connected as bob · with alice · ws://127.0.0.1:65038
+```
+
+Hooks do nothing outside git repositories and inject nothing when a session has no peers. The daemon starts on the first hook call and exits by itself after two idle hours.
+
+### Teams
+
+On one machine there is nothing else to set up. To share across machines, someone on the team runs a relay on a machine everyone can reach (a spare box, a small VPS, or a LAN or Tailscale machine), the repo gets a committed member list, and each person signs in once with `concurext login`. See [Across machines](#across-machines) for how trust works and [docs/self-hosting-relay.md](docs/self-hosting-relay.md) for running the relay, TLS, and what it can see.
+
+### Uninstall
+
+Remove the hooks from each repo where you ran `init`, and from user settings if you used `--user`:
+
+```bash
+concurext init --remove
+```
+
+```bash
+concurext init --user --remove
+```
+
+Then stop the daemon and remove the command:
+
+```bash
+concurext daemon stop
+```
+
+```bash
+npm uninstall -g concurext
+```
+
+If you used the plugin, run `claude plugin uninstall concurext@concurext` instead of the `init --remove` steps. Local state (the daemon database and log, and this machine's keys if you signed in) is in `~/.concurext`. Delete that folder to remove everything.
+
 ## See it run
 
-Needs Node 22.13 or newer and git.
+From a clone of this repository, with Node 22.13 or newer and git:
 
 ```bash
 npm install
@@ -211,7 +314,7 @@ a\u0000b\u001b[31mred\u202Eevil\u2028line\u200Bzero
 One command per repo, by anyone who can push to the default branch:
 
 ```bash
-node dist/cli/main.js team init --relay wss://<relay address>
+concurext team init --relay wss://<relay address>
 ```
 
 It writes a `[team]` table to `concurext.toml` (members come from the repo's GitHub collaborators when the `gh` CLI is available). Commit it.
@@ -219,20 +322,20 @@ It writes a `[team]` table to `concurext.toml` (members come from the repo's Git
 One command per person:
 
 ```bash
-node dist/cli/main.js login
+concurext login
 ```
 
 After that a machine joins automatically wherever the committed member list includes its user. No invites, no shared password, nothing to paste.
 
 ```bash
-node dist/cli/main.js team add <github user>
+concurext team add <github user>
 ```
 
 ```bash
-node dist/cli/main.js team remove <github user>
+concurext team remove <github user>
 ```
 
-A relay has to run somewhere every member can reach (`node dist/cli/main.js relay --host 0.0.0.0`). There is no hosted one yet.
+A relay has to run somewhere every member can reach (`concurext relay --host 0.0.0.0`). There is no hosted one: each team runs its own, and [docs/self-hosting-relay.md](docs/self-hosting-relay.md) shows how.
 
 ### Who is trusted, and why
 
@@ -297,46 +400,6 @@ Measured on one Windows 11 machine, from the scripted demo. A first reading, not
 
 What has **not** been measured: catch rate with real agents, which is the number that matters. The benchmark for that is designed ([docs/benchmark.md](docs/benchmark.md)) and not built.
 
-## Use it on real sessions
-
-```bash
-npm install
-```
-
-```bash
-npm run build
-```
-
-```bash
-node dist/cli/main.js init --user
-```
-
-`init --user` adds hooks to `~/.claude/settings.json` so every Claude Code session on the machine reports to the local daemon. Without `--user` it writes `.claude/settings.local.json` for the current worktree only. `init --remove` undoes either.
-
-Open two Claude Code sessions in two worktrees of one repo, then watch:
-
-```bash
-node dist/cli/main.js status --watch
-```
-
-```
-shop  2 active session(s)
-  claude-code:bob00000 on feat/orders · this machine · seen 0s ago · 220 tokens injected/h
-    intent  Add an endpoint that returns a user's recent orders
-    editing src/pricing.ts#function:calculatePrice, src/api/orders.ts#function:recentOrders
-  claude-code:alice000@alice on feat/uuid-users · teammate · seen 1s ago
-    intent  Change user IDs from integers to UUID strings
-    editing src/routes/user.ts#function:getUser
-  Contract changes not yet merged
-    signature src/routes/user.ts#function:getUser
-      - async function getUser(id: number): Promise<User | undefined>
-      + async function getUser(id: string): Promise<User | undefined>
-
-Team shop connected as bob · with alice · ws://127.0.0.1:65038
-```
-
-Hooks do nothing outside git repositories and inject nothing when a session has no peers.
-
 ## Commands
 
 <details>
@@ -346,6 +409,7 @@ Hooks do nothing outside git repositories and inject nothing when a session has 
 |---|---|
 | `init [--user] [--remove]` | Install or remove the Claude Code hooks |
 | `status [--watch] [--json]` | Active agents, leases, unmerged contract changes, team state |
+| `doctor [--json]` | Check the install, hooks, daemon, Claude Code and team setup |
 | `login [--github <user>] [--key <path>]` | Prove which GitHub user this machine belongs to |
 | `logout` | Stop sharing from this machine |
 | `team init --relay <url> [--members a,b]` | Set a repo up for a team |
@@ -354,7 +418,7 @@ Hooks do nothing outside git repositories and inject nothing when a session has 
 | `daemon start\|stop` | Control the local daemon (it also starts on demand) |
 | `capture on\|off` | Record raw hook payloads locally, for test fixtures |
 
-All through `node dist/cli/main.js <command>` until the package is published.
+From a clone without a global install, run them as `node dist/cli/main.js <command>`.
 
 </details>
 
@@ -411,4 +475,4 @@ scripts/       demo.mjs, demo-team.mjs
 
 ## License
 
-Private. License to be decided (see open questions).
+[MIT](LICENSE). Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), and report security issues privately as described in [SECURITY.md](SECURITY.md).
