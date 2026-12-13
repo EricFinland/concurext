@@ -43,6 +43,7 @@
     "demo": "npm run build && node scripts/demo.mjs",
     "check": "npm run lint && npm run typecheck && npm run test",
     "demo:team": "npm run build && node scripts/demo-team.mjs",
+    "real-session": "npm run build && node scripts/real-session.mjs",
     "readme:assets": "node scripts/readme-assets.mjs",
     "prepare": "npm run build"
   },

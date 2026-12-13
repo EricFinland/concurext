@@ -1,0 +1,44 @@
+{
+  "session_id": "<session-a>",
+  "transcript_path": "<home>\\.claude\\projects\\<project-a>\\<session-a>.jsonl",
+  "cwd": "<worktree-a>",
+  "prompt_id": "8ba917f1-badc-4efe-aa47-c5bf22a9c035",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Edit",
+  "tool_input": {
+    "file_path": "<worktree-a>\\src\\users.ts",
+    "old_string": "  id: number;",
+    "new_string": "  id: string;",
+    "replace_all": false
+  },
+  "tool_response": {
+    "filePath": "<worktree-a>\\src\\users.ts",
+    "oldString": "  id: number;",
+    "newString": "  id: string;",
+    "originalFile": "export interface User {\n  id: number;\n  name: string;\n  email: string;\n}\n\nconst users: User[] = [\n  { id: 1, name: \"Ada Lovelace\", email: \"ada@example.com\" },\n  { id: 2, name: \"Alan Turing\", email: \"alan@example.com\" },\n];\n\nexport function getUser(id: number): User | undefined {\n  return users.find((user) => user.id === id);\n}\n\nexport function listUsers(): User[] {\n  return users;\n}\n",
+    "structuredPatch": [
+      {
+        "oldStart": 1,
+        "oldLines": 5,
+        "newStart": 1,
+        "newLines": 5,
+        "lines": [
+          " export interface User {",
+          "-  id: number;",
+          "+  id: string;",
+          "   name: string;",
+          "   email: string;",
+          " }"
+        ]
+      }
+    ],
+    "userModified": false,
+    "replaceAll": false
+  },
+  "tool_use_id": "toolu_<id>",
+  "duration_ms": 22
+}

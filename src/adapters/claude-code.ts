@@ -2,7 +2,9 @@ import type { HookEvent, ToolCall } from "../types.js";
 
 /**
  * Claude Code hook adapter. Field names verified against the hooks reference on 2026-11-10
- * (see docs/research/agent-hooks.md). Anything not recognized degrades to a heartbeat.
+ * and against payloads captured from Claude Code 2.1.291 on 2026-12-13 (see
+ * docs/research/agent-hooks.md and fixtures/claude-code/). Anything not recognized degrades
+ * to a heartbeat.
  */
 
 type Json = Record<string, unknown>;
@@ -22,7 +24,17 @@ function str(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-function parseTool(name: string | undefined, input: Json): ToolCall {
+function obj(value: unknown): Json {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {};
+}
+
+/** Task ids are strings ("1") today. Accept numbers too, in case that changes. */
+function taskId(value: unknown): string | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return str(value);
+}
+
+function parseTool(name: string | undefined, input: Json, response: Json): ToolCall {
   const file = str(input.file_path);
   switch (name) {
     case "Edit":
@@ -60,6 +72,27 @@ function parseTool(name: string | undefined, input: Json): ToolCall {
       const current = todos.find((t) => t?.status === "in_progress");
       return { type: "todos", inProgress: str(current?.content) ?? null };
     }
+    // The task tools replaced TodoWrite on current models. TaskCreate takes subject,
+    // description and activeForm; its response carries the new id as task.id. TaskUpdate
+    // takes taskId plus only the fields that change (status, subject, description, ...).
+    case "TaskCreate":
+      return {
+        type: "task_create",
+        taskId: taskId(obj(response.task).id) ?? null,
+        subject: str(input.subject) ?? null,
+        description: str(input.description) ?? null,
+      };
+    case "TaskUpdate": {
+      const id = taskId(input.taskId);
+      if (!id) return { type: "other" };
+      return {
+        type: "task_update",
+        taskId: id,
+        status: str(input.status) ?? null,
+        subject: str(input.subject) ?? null,
+        description: str(input.description) ?? null,
+      };
+    }
     default:
       return { type: "other" };
   }
@@ -84,8 +117,7 @@ export function parseClaudeCodeHook(payload: unknown): HookEvent | null {
   if (event.kind === "prompt") event.prompt = str(p.prompt) ?? "";
   if (event.kind === "session_end") event.endReason = str(p.reason) ?? "";
   if (event.kind === "pre_tool" || event.kind === "post_tool") {
-    const input = p.tool_input && typeof p.tool_input === "object" ? (p.tool_input as Json) : {};
-    event.tool = parseTool(str(p.tool_name), input);
+    event.tool = parseTool(str(p.tool_name), obj(p.tool_input), obj(p.tool_response));
   }
   return event;
 }

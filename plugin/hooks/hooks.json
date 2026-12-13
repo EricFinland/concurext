@@ -37,7 +37,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit|Read|TodoWrite",
+        "matcher": "Edit|Write|MultiEdit|Read|TodoWrite|TaskCreate|TaskUpdate",
         "hooks": [
           {
             "type": "command",

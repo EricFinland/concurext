@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 const MARKER = "concurext-hook";
 
 const EDIT_TOOLS = "Edit|Write|MultiEdit";
+/** Plan tools that carry intent: the older TodoWrite and the task tools that replaced it. */
+const PLAN_TOOLS = "TodoWrite|TaskCreate|TaskUpdate";
 
 /**
  * The Claude Code events and matchers Concurext listens to. The single source of truth for
@@ -17,7 +19,7 @@ export const HOOK_EVENTS: readonly { event: string; matcher?: string; timeout: n
   { event: "SessionStart", timeout: 5 },
   { event: "UserPromptSubmit", timeout: 5 },
   { event: "PreToolUse", matcher: EDIT_TOOLS, timeout: 5 },
-  { event: "PostToolUse", matcher: `${EDIT_TOOLS}|Read|TodoWrite`, timeout: 5 },
+  { event: "PostToolUse", matcher: `${EDIT_TOOLS}|Read|${PLAN_TOOLS}`, timeout: 5 },
   { event: "SessionEnd", timeout: 2 },
 ];
 

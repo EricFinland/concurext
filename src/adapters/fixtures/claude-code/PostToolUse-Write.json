@@ -1,0 +1,26 @@
+{
+  "session_id": "<session-b>",
+  "transcript_path": "<home>\\.claude\\projects\\<project-b>\\<session-b>.jsonl",
+  "cwd": "<worktree-b>",
+  "prompt_id": "43ad1afc-2634-41d5-a129-112dafa99278",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Write",
+  "tool_input": {
+    "file_path": "<worktree-b>\\src\\display.ts",
+    "content": "import { getUser } from \"./users\";\n\nexport function getUserDisplayName(id: number): string {\n  const user = getUser(id);\n  return user ? `${user.name} (${user.email})` : \"Unknown user\";\n}\n"
+  },
+  "tool_response": {
+    "type": "create",
+    "filePath": "<worktree-b>\\src\\display.ts",
+    "content": "import { getUser } from \"./users\";\n\nexport function getUserDisplayName(id: number): string {\n  const user = getUser(id);\n  return user ? `${user.name} (${user.email})` : \"Unknown user\";\n}\n",
+    "structuredPatch": [],
+    "originalFile": null,
+    "userModified": false
+  },
+  "tool_use_id": "toolu_<id>",
+  "duration_ms": 20
+}

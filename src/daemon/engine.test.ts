@@ -1,3 +1,4 @@
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RealGit } from "../git.js";
 import { estimateTokens } from "../notices/sanitize.js";
@@ -335,8 +336,17 @@ describe("engine", () => {
   });
 
   it("ignores hook calls from outside a git repository", async () => {
-    const outside = agent("cccccccc-3", fixture.root);
-    expect(await outside.start()).toBeNull();
-    expect(engine.status().repos).toEqual([]);
+    // The temp dir itself may sit inside a git repo (a home directory under version
+    // control, for example). Stop git's upward search at the fixture root's parent.
+    const ceiling = process.env.GIT_CEILING_DIRECTORIES;
+    process.env.GIT_CEILING_DIRECTORIES = path.dirname(fixture.root);
+    try {
+      const outside = agent("cccccccc-3", fixture.root);
+      expect(await outside.start()).toBeNull();
+      expect(engine.status().repos).toEqual([]);
+    } finally {
+      if (ceiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+      else process.env.GIT_CEILING_DIRECTORIES = ceiling;
+    }
   });
 });

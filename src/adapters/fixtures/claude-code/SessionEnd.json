@@ -1,0 +1,8 @@
+{
+  "session_id": "<session-b>",
+  "transcript_path": "<home>\\.claude\\projects\\<project-b>\\<session-b>.jsonl",
+  "cwd": "<worktree-b>",
+  "prompt_id": "43ad1afc-2634-41d5-a129-112dafa99278",
+  "hook_event_name": "SessionEnd",
+  "reason": "other"
+}

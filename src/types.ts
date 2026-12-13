@@ -104,6 +104,21 @@ export type ToolCall =
   | { type: "write"; file: string }
   | { type: "read"; file: string }
   | { type: "todos"; inProgress: string | null }
+  /** A task tool created a task. The id comes from the tool response, so post-tool only. */
+  | {
+      type: "task_create";
+      taskId: string | null;
+      subject: string | null;
+      description: string | null;
+    }
+  /** A task tool changed a task. Only the fields the agent passed are set. */
+  | {
+      type: "task_update";
+      taskId: string;
+      status: string | null;
+      subject: string | null;
+      description: string | null;
+    }
   | { type: "other" };
 
 export interface HookResult {

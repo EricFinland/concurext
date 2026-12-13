@@ -51,12 +51,15 @@ Common: `session_id`, `prompt_id`, `transcript_path`, `cwd`, `permission_mode`, 
 - Tool events add `tool_name`, `tool_input`, `tool_use_id`.
 - `Edit` tool_input: `file_path`, `old_string`, `new_string`, `replace_all`.
 - `Write` tool_input: `file_path`, `content`.
-- `MultiEdit`: not in the hooks or tools reference as of 2026-11-10. The adapter still accepts it generically (list of old/new pairs) in case it is around.
+- `MultiEdit`: not in the hooks or tools reference as of 2026-11-10. **2026-12-13, confirmed in a live headless session:** Claude Code 2.1.291 does not offer it (asking for it with `--tools` yields no such tool). The adapter still accepts it generically (list of old/new pairs) in case an older version sends it.
 - `Read` tool_input: `file_path`, `offset`, `limit`.
 - `NotebookEdit` exists, but its hook `tool_input` shape is not documented. Not handled.
-- **Todo tool (2026-11-10):** `TodoWrite` is off by default on current models in favor of `TaskCreate`, `TaskGet`, `TaskList` and `TaskUpdate`. Their `tool_input` field names are not documented. The adapter handles `TodoWrite` only. Capture real payloads (`concurext capture on`) before adding the task tools.
-- `PostToolUse` also carries `tool_response`. Common fields now include `effort`, and `permission_mode` can be `auto` or `dontAsk`.
-- File paths reach hooks with backslash separators on Windows.
+- **Todo tool (2026-11-10):** `TodoWrite` is off by default on current models in favor of `TaskCreate`, `TaskGet`, `TaskList` and `TaskUpdate`. **2026-12-13, confirmed in a live headless session** (Claude Code 2.1.291, payloads in `src/adapters/fixtures/claude-code/`): `TodoWrite` is not offered at all, even when named in `--tools`. Task tool shapes:
+  - `TaskCreate` `tool_input`: `subject`, `description`, `activeForm`. `tool_response`: `{ "task": { "id": "1", "subject": "..." } }`. Ids are strings, numbered per session from `"1"`.
+  - `TaskUpdate` `tool_input`: `taskId` plus only the fields that change (`status`: `pending | in_progress | completed | deleted`, `subject`, `description`, `activeForm`, ...). `tool_response`: `{ "success": true, "taskId": "1", "updatedFields": ["status"], "statusChange": { "from": "pending", "to": "in_progress" } }`.
+  - `TaskUpdate` names the task only by id, so the daemon remembers each session's `TaskCreate` subjects to turn "task 1 is in progress" into an intent. The adapter handles `TaskCreate`, `TaskUpdate` and `TodoWrite`.
+- `PostToolUse` also carries `tool_response`. Common fields now include `effort`, and `permission_mode` can be `auto` or `dontAsk`. **2026-12-13, confirmed in a live headless session:** `PostToolUse` carries `effort` (`{ "level": "medium" }`), `duration_ms` and `tool_use_id`; `PreToolUse` carries `tool_use_id` but no `effort`. `UserPromptSubmit` and tool events carry `prompt_id` and `permission_mode`. In `-p` mode `SessionStart` has only `session_id`, `transcript_path`, `cwd`, `hook_event_name` and `source` (no `model`).
+- File paths reach hooks with backslash separators on Windows (confirmed 2026-12-13 in a live headless session, for `cwd`, `transcript_path` and every `file_path`).
 - `SessionStart` adds `source` (`startup | resume | clear | compact | fork`), optionally `model`.
 - `UserPromptSubmit` adds `prompt`.
 - No documented worktree field: derive from `cwd` with `git rev-parse --show-toplevel` and `--git-common-dir` (cache per cwd in the daemon).
@@ -69,7 +72,9 @@ Common: `session_id`, `prompt_id`, `transcript_path`, `cwd`, `permission_mode`, 
 - Matchers: `"*"`/empty = all; `Edit|Write` = exact list; other characters = unanchored JS regex. `UserPromptSubmit` has no matcher support and always fires.
 - `additionalContext` must be nested inside `hookSpecificOutput`. At the top level it is silently ignored.
 - **Windows (2026-11-10):** command hooks run through Git Bash by default, or PowerShell when Git Bash is not installed (a `shell` field chooses). Quote paths with double quotes. Shell profile output can reach stdout ahead of the hook's JSON under Git Bash.
-- **Re-verified 2026-11-10** (Claude Code section only, again partly through a summarizer). Still to confirm in a live session: that `PreToolUse` accepts `additionalContext` with no `permissionDecision`. The docs imply it and the adapter relies on it.
+- **Re-verified 2026-11-10** (Claude Code section only, again partly through a summarizer).
+- **PreToolUse `additionalContext` without `permissionDecision`: 2026-12-13, confirmed in a live headless session** (Claude Code 2.1.291 on Windows, see docs/real-session-test.md). The context is recorded as a `hook_additional_context` attachment and is sent to the model. Timing matters: it is attached after the tool's result, in the same message as any `PostToolUse` context for that call. So without a `permissionDecision` the model reads a pre-edit notice after the edit has already been applied, not before deciding on it.
+- **Windows (2026-12-13, confirmed in a live headless session):** project hooks from `.claude/settings.local.json` ran through Git Bash. Claude Code's transcript records each hook that printed something as a `hook_success` attachment with `durationMs`; Concurext's injecting hooks took 370 ms (p50) to 463 ms (max) end to end, of which about 45 ms is Git Bash and about 90 ms is Node startup. Hooks that print nothing leave a debug-log line `Hook output does not start with {, treating as plain text`, which is harmless.
 
 ### Plan for Concurext
 
