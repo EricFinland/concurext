@@ -70,10 +70,14 @@ That is the whole product: a notice like this, delivered **only when two agents'
 You need Node.js 22.13 or newer, git, and [Claude Code](https://code.claude.com). Nothing is hosted: Concurext runs on your machine, and a team that wants to share across machines runs its own relay.
 
 ```bash
-npm install -g github:EricFinland/concurext
+npm pack github:EricFinland/concurext
 ```
 
-That installs straight from this repository and builds it on your machine. Once the package is on npm, `npm install -g concurext` will do the same.
+```bash
+npm install -g ./concurext-0.0.1.tgz
+```
+
+The first command fetches the source from this repository and builds a package file in the current folder. It prints the file's name, which carries the current version: install that file, then delete it. Once Concurext is on npm, `npm install -g concurext` will replace both steps. (`npm install -g github:EricFinland/concurext` in one step does not work: current npm versions mishandle global installs of git packages that need a build.)
 
 ### Turn it on
 

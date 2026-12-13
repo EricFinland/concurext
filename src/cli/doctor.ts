@@ -51,7 +51,8 @@ export interface DoctorDeps {
   probe(url: string, timeoutMs: number): Promise<number>;
 }
 
-const INSTALL_HINT = "npm install -g github:EricFinland/concurext";
+const INSTALL_HINT =
+  "npm pack github:EricFinland/concurext, then npm install -g the .tgz file it prints";
 
 // --- individual checks ----------------------------------------------------------
 

@@ -26,5 +26,5 @@ First public release. Works end to end for Claude Code, on one machine and acros
 ### Distribution
 
 - MIT license.
-- Installable straight from GitHub with `npm install -g github:EricFinland/concurext`. No hosted service is involved.
+- Installable from GitHub with `npm pack github:EricFinland/concurext` and `npm install -g` on the file it makes. No hosted service is involved.
 - Claude Code plugin and marketplace in this repository (`/plugin marketplace add EricFinland/concurext`).

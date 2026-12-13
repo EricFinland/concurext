@@ -2,7 +2,7 @@
   "name": "concurext",
   "displayName": "Concurext",
   "version": "0.0.1",
-  "description": "Shared awareness for parallel AI coding agents. Tells an agent when another agent's work intersects its own. Needs the concurext command installed (npm install -g github:EricFinland/concurext).",
+  "description": "Shared awareness for parallel AI coding agents. Tells an agent when another agent's work intersects its own. Needs the concurext command installed first: see https://github.com/EricFinland/concurext#install",
   "author": {
     "name": "Eric Catalano"
   },

@@ -5,7 +5,7 @@ Concurext on one machine needs no server. A relay only matters when teammates on
 ## What you need
 
 - One machine every teammate's computer can reach: a spare box, a small VPS, or any machine on the same LAN or [Tailscale](https://tailscale.com) tailnet.
-- Node.js 22.13 or newer on it, and Concurext installed (`npm install -g github:EricFinland/concurext`).
+- Node.js 22.13 or newer on it, and Concurext installed as the [README](../README.md#install) describes.
 - For anything beyond a trusted network: a domain name and a TLS reverse proxy (the Caddy example below).
 
 The relay does not need git, GitHub access, or a copy of any repository.
