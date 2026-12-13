@@ -1,11 +1,8 @@
 import { createHash } from "node:crypto";
-import { homedir } from "node:os";
 import path from "node:path";
+import { concurextHome } from "./home.js";
 
-/** Directory for daemon state. Overridable so tests and demos never touch the real one. */
-export function concurextHome(): string {
-  return process.env.CONCUREXT_HOME || path.join(homedir(), ".concurext");
-}
+export { concurextHome };
 
 export function daemonInfoPath(): string {
   return path.join(concurextHome(), "daemon.json");

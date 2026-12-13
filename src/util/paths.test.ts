@@ -25,4 +25,11 @@ describe("CONCUREXT_HOME", () => {
     process.env.CONCUREXT_HOME = "";
     expect(concurextHome()).toBe(path.join(homedir(), ".concurext"));
   });
+
+  it("ignores a relative value, which would split state per working directory", () => {
+    for (const value of ["state", ".", path.join("..", "state"), "~/.concurext"]) {
+      process.env.CONCUREXT_HOME = value;
+      expect(concurextHome()).toBe(path.join(homedir(), ".concurext"));
+    }
+  });
 });

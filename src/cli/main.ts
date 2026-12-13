@@ -3,6 +3,22 @@
  * Entry point. Commands are imported lazily so the hook shim, which runs on every agent
  * tool call, loads nothing it does not need.
  */
+import { fileURLToPath } from "node:url";
+
+/** Commands that record this install for the hook runner (see util/install.ts). */
+const RECORDING = new Set([
+  "hook",
+  "daemon",
+  "init",
+  "status",
+  "board",
+  "doctor",
+  "login",
+  "logout",
+  "team",
+  "relay",
+  "capture",
+]);
 
 const HELP = `concurext: shared awareness for parallel AI coding agents
 
@@ -18,8 +34,27 @@ Usage:
   concurext hook                       Hook shim, called by the agent (reads stdin)
 `;
 
+/** Set by the hook runner (plugin/scripts/hook.mjs) when it found this file through install.json. */
+const RUNNER = Symbol.for("concurext.runner");
+
+/** Record this install for the hook runner, unless the runner just found it that way. */
+async function record(command: string): Promise<void> {
+  const self = fileURLToPath(import.meta.url);
+  const runner = (globalThis as { [RUNNER]?: { main?: unknown; fromRecord?: unknown } })[RUNNER];
+  // The hook path stays lean: nothing to load or write when the record is already this file.
+  if (command === "hook" && runner?.fromRecord === true && runner.main === self) return;
+  const [{ recordInstall }, { VERSION }] = await Promise.all([
+    import("../util/install.js"),
+    import("../version.js"),
+  ]);
+  recordInstall(self, VERSION);
+}
+
 async function main(): Promise<number> {
   const [command, ...args] = process.argv.slice(2);
+  if (command && RECORDING.has(command)) await record(command);
+  // Only the daemon opens SQLite, and the hook shim must stay light.
+  if (command !== "hook") (await import("../util/warnings.js")).quietSqliteWarning();
 
   switch (command) {
     case "hook": {

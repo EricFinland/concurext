@@ -32,7 +32,8 @@
   },
   "files": [
     "dist",
-    "schemas"
+    "schemas",
+    "plugin/scripts/hook.mjs"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

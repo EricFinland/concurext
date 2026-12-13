@@ -8,15 +8,11 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, openSync, readFileSync } from "node:fs";
 import http from "node:http";
-import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { concurextHome as home } from "../util/home.js";
 
 const DEFAULT_BUDGET_MS = 300;
-
-function home(): string {
-  return process.env.CONCUREXT_HOME || path.join(homedir(), ".concurext");
-}
 
 function readStdin(): Promise<string> {
   return new Promise((resolve) => {
@@ -33,11 +29,12 @@ export function spawnDaemon(): void {
     mkdirSync(home(), { recursive: true });
     const log = openSync(path.join(home(), "daemon.log"), "a");
     const main = path.join(path.dirname(fileURLToPath(import.meta.url)), "main.js");
-    const child = spawn(
-      process.execPath,
-      ["--disable-warning=ExperimentalWarning", main, "daemon", "run"],
-      { detached: true, stdio: ["ignore", log, log], windowsHide: true },
-    );
+    // main.js filters the one SQLite ExperimentalWarning itself. Other warnings reach the log.
+    const child = spawn(process.execPath, [main, "daemon", "run"], {
+      detached: true,
+      stdio: ["ignore", log, log],
+      windowsHide: true,
+    });
     child.unref();
   } catch {
     // Nothing to do. The next hook call will try again.
