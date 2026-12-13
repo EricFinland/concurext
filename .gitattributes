@@ -1,0 +1,23 @@
+# Store and check out text files with LF on every platform, so the formatter
+# (biome) sees the same bytes on Windows, macOS and Linux.
+* text=auto eol=lf
+
+# Windows scripts keep CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files are never normalized.
+*.wasm binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.gz binary
+*.tgz binary
+*.zip binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
