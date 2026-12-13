@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
-    <img src="docs/assets/banner-light.svg" alt="Concurext: shared awareness for parallel AI coding agents" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/banner-dark.svg">
+    <img src="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/banner-light.svg" alt="Concurext: shared awareness for parallel AI coding agents" width="100%">
   </picture>
 </p>
 
@@ -28,8 +28,8 @@ With Concurext, this lands in agent B's context while it is still working:
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/notice-dark.svg">
-    <img src="docs/assets/notice-light.svg" alt="A contract_change notice: getUser changed from id: number to id: string, and src/api/orders.ts line 4 references it" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/notice-dark.svg">
+    <img src="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/notice-light.svg" alt="A contract_change notice: getUser changed from id: number to id: string, and src/api/orders.ts line 4 references it" width="100%">
   </picture>
 </p>
 
@@ -67,7 +67,7 @@ That is the whole product: a notice like this, delivered **only when two agents'
 </table>
 
 > [!NOTE]
-> Early build. Works end to end for Claude Code, on one machine and across machines, with 142 tests. The hooks, board and notices have been checked with the real Claude Code CLI driving a scripted model, but not yet with a real model or on real multi-agent work. See [Status](#status).
+> Early build. Works end to end for Claude Code, on one machine and across machines, with 175 tests. The hooks, board and notices have been checked with the real Claude Code CLI driving a scripted model, but not yet with a real model or on real multi-agent work. See [Status](#status).
 
 ## Install
 
@@ -78,10 +78,16 @@ npm pack github:EricFinland/concurext
 ```
 
 ```bash
-npm install -g ./concurext-0.0.1.tgz
+npm install -g ./concurext-*.tgz
 ```
 
-The first command fetches the source from this repository and builds a package file in the current folder. It prints the file's name, which carries the current version: install that file, then delete it. Once Concurext is on npm, `npm install -g concurext` will replace both steps. (`npm install -g github:EricFinland/concurext` in one step does not work: current npm versions mishandle global installs of git packages that need a build.)
+In PowerShell, which does not expand the `*` for npm:
+
+```powershell
+npm install -g (Get-Item .\concurext-*.tgz).FullName
+```
+
+The first command fetches the source from this repository and builds a package file (`concurext-<version>.tgz`) in the current folder. The second installs it. Delete the file afterwards. Once Concurext is on npm, `npm install -g concurext` will replace both steps. (`npm install -g github:EricFinland/concurext` in one step does not work: current npm versions mishandle global installs of git packages that need a build.)
 
 ### Turn it on
 
@@ -91,13 +97,15 @@ In each repo or worktree you want covered:
 concurext init
 ```
 
-This writes the hooks to `.claude/settings.local.json` in the current worktree, which git ignores. To cover every repo on the machine at once instead:
+This writes the hooks to `.claude/settings.local.json` in the current worktree. If git does not already ignore that file, `init` adds it to the repo's `.git/info/exclude`, which is not committed. `init` refuses to run outside a git repository, and warns when the repository is your home folder. To cover every repo on the machine at once instead:
 
 ```bash
 concurext init --user
 ```
 
 That adds the hooks to `~/.claude/settings.json`. Either way, start a new Claude Code session to pick them up.
+
+The hooks run a small runner that `init` copies to `~/.concurext/hook.mjs`. It finds the installed command through `~/.concurext/install.json`, which every `concurext` command keeps up to date, and never runs a copy of Concurext inside the project the agent works in. If Concurext is moved or uninstalled, the hooks do nothing instead of failing.
 
 Run `init` again after upgrading Concurext. It replaces its own hook entries, and newer versions may listen to more tools (0.1.0 added Claude Code's task tools, for intent).
 
@@ -175,7 +183,7 @@ concurext daemon stop
 npm uninstall -g concurext
 ```
 
-If you used the plugin, run `claude plugin uninstall concurext@concurext` instead of the `init --remove` steps. Local state (the daemon database and log, and this machine's keys if you signed in) is in `~/.concurext`, or in the folder the `CONCUREXT_HOME` environment variable names if you set one. Delete that folder to remove everything.
+If you used the plugin, run `claude plugin uninstall concurext@concurext` instead of the `init --remove` steps. Local state (the daemon database and log, the hook runner `hook.mjs` and `install.json`, and this machine's keys if you signed in) is in `~/.concurext`, or in the folder the `CONCUREXT_HOME` environment variable names if you set one. Delete that folder to remove everything.
 
 ## See it run
 
@@ -193,8 +201,8 @@ Three scripted agents, three git worktrees, one repo. The agents are scripted. E
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo-dark.svg">
-    <img src="docs/assets/demo-light.svg" alt="Demo output: agent A edits getUser and hears nothing. Agent B writes a caller of the old signature and gets a P0 notice. Agent B is warned before editing a function agent C holds. Agent A works alone in a file and hears nothing." width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/demo-dark.svg">
+    <img src="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/demo-light.svg" alt="Demo output: agent A edits getUser and hears nothing. Agent B writes a caller of the old signature and gets a P0 notice. Agent B is warned before editing a function agent C holds. Agent A works alone in a file and hears nothing." width="100%">
   </picture>
 </p>
 
@@ -212,8 +220,8 @@ Both demos work in a temp folder and touch nothing else.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-    <img src="docs/assets/architecture-light.svg" alt="Architecture: agents call the hook shim, which talks to one daemon per machine. Daemons on different machines exchange signed, encrypted snapshots through a relay that holds no keys." width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/architecture-dark.svg">
+    <img src="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/architecture-light.svg" alt="Architecture: agents call the hook shim, which talks to one daemon per machine. Daemons on different machines exchange signed, encrypted snapshots through a relay that holds no keys." width="100%">
   </picture>
 </p>
 
@@ -225,8 +233,8 @@ Both demos work in a temp folder and touch nothing else.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-dark.svg">
-    <img src="docs/assets/flow-light.svg" alt="Sequence: the pre-edit hook maps the edit to symbols and takes leases. After the file is written, the post-edit hook parses it, diffs contracts, checks peer deltas, and returns a P0 notice." width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/flow-dark.svg">
+    <img src="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/flow-light.svg" alt="Sequence: the pre-edit hook maps the edit to symbols and takes leases. After the file is written, the post-edit hook parses it, diffs contracts, checks peer deltas, and returns a P0 notice." width="100%">
   </picture>
 </p>
 
@@ -353,8 +361,8 @@ There is no account system and no server that vouches for anyone. Trust is deriv
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/trust-dark.svg">
-    <img src="docs/assets/trust-light.svg" alt="Trust chain: GitHub lists an SSH key for a user, that key signs a certificate for a machine, and the member list on the default branch names the user. Together they make a trusted member machine." width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/trust-dark.svg">
+    <img src="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/trust-light.svg" alt="Trust chain: GitHub lists an SSH key for a user, that key signs a certificate for a machine, and the member list on the default branch names the user. Together they make a trusted member machine." width="100%">
   </picture>
 </p>
 
@@ -368,8 +376,8 @@ Each daemon publishes a **snapshot** of its local sessions for the repo: session
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/envelope-dark.svg">
-    <img src="docs/assets/envelope-light.svg" alt="Envelope anatomy: routing fields in the clear, the certificate encrypted under a key from the repo, a snapshot key wrapped per member, and the snapshot itself encrypted with a fresh key, all under one Ed25519 signature." width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/envelope-dark.svg">
+    <img src="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/envelope-light.svg" alt="Envelope anatomy: routing fields in the clear, the certificate encrypted under a key from the repo, a snapshot key wrapped per member, and the snapshot itself encrypted with a fresh key, all under one Ed25519 signature." width="100%">
   </picture>
 </p>
 
@@ -406,7 +414,8 @@ Measured on one Windows 11 machine. A first reading, not a benchmark.
 | Hook latency, hooks that inject a notice | about 370 ms p50 / 460 ms max end to end, as measured by Claude Code in the [real-session harness](docs/real-session-test.md) (mock mode, 3 runs). Over the target |
 | Tokens injected, agent with no overlap | 0 |
 | Tokens injected, agent that hit two collisions | 332 in the scripted demo. 454 in the real-session harness (board, two P0 notices, one P1) |
-| Tests | 142 in 10 files, including the hook shim and daemon run as separate processes, hook payloads captured from real Claude Code, and two machines through a relay |
+| Hook runner overhead | about 10 ms. 20 no-injection SessionStart calls through the command `init` writes, interleaved on one machine: 134 ms p50 / 147 ms p95 when it ran main.js directly (0.0.1), 145 ms p50 / 157 ms p95 through the runner (0.1.0), spawn to exit |
+| Tests | 175 in 12 files, including the hook shim and daemon run as separate processes, hook payloads captured from real Claude Code, and two machines through a relay |
 | Code | about 6,700 lines of TypeScript, 5 runtime dependencies. Parsers run as WebAssembly |
 
 What has **not** been measured: catch rate with real agents, which is the number that matters. The benchmark for that is designed ([docs/benchmark.md](docs/benchmark.md)) and not built. The [real-session harness](docs/real-session-test.md) is a first step toward it: it runs the real Claude Code CLI against a throwaway repo, so far only with a scripted local model.

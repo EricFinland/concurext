@@ -1,6 +1,6 @@
 {
   "name": "concurext",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Shared awareness for parallel AI coding agents",
   "keywords": [
     "ai",
@@ -36,7 +36,7 @@
     "plugin/scripts/hook.mjs"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node scripts/clean-dist.mjs && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && vitest run",
     "lint": "biome check .",
@@ -53,7 +53,7 @@
     "tree-sitter-python": "0.25.0",
     "tree-sitter-typescript": "0.23.2",
     "web-tree-sitter": "0.27.2",
-    "ws": "^8.22.2"
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",

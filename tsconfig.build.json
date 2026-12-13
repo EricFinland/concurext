@@ -1,4 +1,9 @@
 {
   "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // The package ships dist/ without src/, so maps would point at files that are not there.
+    "sourceMap": false,
+    "declarationMap": false
+  },
   "exclude": ["src/**/*.test.ts", "src/testing/**"]
 }
