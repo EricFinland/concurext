@@ -24,7 +24,7 @@ import { ulid } from "../util/ulid.js";
 import type { DeltaRow, SessionRow, Store } from "./store.js";
 
 const MINUTE = 60_000;
-const MAX_TASKS_PER_SESSION = 500;
+export const MAX_TASKS_PER_SESSION = 500;
 
 interface TaskInfo {
   subject: string | null;
@@ -530,6 +530,10 @@ export class Engine {
       tasks = new Map();
       this.tasks.set(session.id, tasks);
     }
+    // Bounded: a session that touches thousands of tasks keeps only the newest.
+    const bound = (map: Map<string, TaskInfo>) => {
+      while (map.size > MAX_TASKS_PER_SESSION) map.delete(map.keys().next().value as string);
+    };
     if (tool.type === "task_create") {
       if (!tool.taskId) return;
       tasks.set(tool.taskId, {
@@ -537,15 +541,18 @@ export class Engine {
         description: tool.description,
         status: "pending",
       });
-      // Bounded: a session that creates thousands of tasks keeps only the newest.
-      if (tasks.size > MAX_TASKS_PER_SESSION) tasks.delete(tasks.keys().next().value as string);
+      bound(tasks);
       return;
     }
-    const task = tasks.get(tool.taskId) ?? { subject: null, description: null, status: null };
+    const known = tasks.get(tool.taskId);
+    // An update to a task this daemon never saw created says nothing usable without a subject.
+    if (!known && !tool.subject) return;
+    const task = known ?? { subject: null, description: null, status: null };
     if (tool.subject) task.subject = tool.subject;
     if (tool.description) task.description = tool.description;
     if (tool.status) task.status = tool.status;
     tasks.set(tool.taskId, task);
+    bound(tasks);
     const text = task.subject ?? task.description;
     if (task.status === "in_progress" && text && (tool.status || tool.subject)) {
       this.declareIntent(session, text, "todo");

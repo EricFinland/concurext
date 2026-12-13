@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mergeSettings } from "../cli/init.js";
-import { Engine } from "../daemon/engine.js";
+import { Engine, MAX_TASKS_PER_SESSION } from "../daemon/engine.js";
 import { Store } from "../daemon/store.js";
 import { RealGit } from "../git.js";
 import { createFixture, type Fixture } from "../testing/fixture.js";
@@ -216,5 +216,20 @@ describe("intent from the task tools", () => {
       tool_input: { taskId: "9", status: "in_progress", subject: "Write the migration script" },
     });
     expect(intent()).toBe("Write the migration script");
+  });
+
+  it("keeps a bounded number of tasks per session, whichever tool named them", async () => {
+    const wt = fixture.worktree("feat/many");
+    const start = load("PostToolUse-TaskUpdate-in_progress.json", wt);
+    await send(load("SessionStart.json", wt));
+    // Updates with a subject name tasks too, so they count against the same bound.
+    for (let i = 0; i <= MAX_TASKS_PER_SESSION; i++) {
+      await send({ ...start, tool_input: { taskId: `t${i}`, subject: `Task number ${i}` } });
+    }
+    // The oldest was evicted: starting it now is an update to an unknown task.
+    await send({ ...start, tool_input: { taskId: "t0", status: "in_progress" } });
+    expect(intent()).toBeNull();
+    await send({ ...start, tool_input: { taskId: "t1", status: "in_progress" } });
+    expect(intent()).toBe("Task number 1");
   });
 });

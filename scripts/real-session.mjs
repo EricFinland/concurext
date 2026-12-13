@@ -17,8 +17,10 @@
  * Isolation: CONCUREXT_HOME points at a temp dir, so the daemon, its database and captured
  * payloads never touch ~/.concurext. Hooks go into each temp worktree's
  * .claude/settings.local.json. Sessions run with --setting-sources project,local so your own
- * user-level hooks and plugins stay out of the measurement. Claude Code itself still writes
- * its normal session transcripts under ~/.claude/projects.
+ * user-level hooks and plugins stay out of the measurement. With --mock, CLAUDE_CONFIG_DIR
+ * points at a temp dir as well, so mock runs leave nothing in ~/.claude. Real runs keep your
+ * Claude Code config (it holds the sign-in), so Claude Code writes its usual session
+ * transcripts under ~/.claude/projects.
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
@@ -438,12 +440,16 @@ async function stopDaemon(env, home) {
   }
   spawnSync(process.execPath, [MAIN, "daemon", "stop"], { env, encoding: "utf8" });
   for (let i = 0; i < 50 && existsSync(path.join(home, "daemon.json")); i++) await sleep(100);
-  // Only ever the daemon this run started, identified by its own temp daemon.json.
-  try {
-    process.kill(pid, 0);
-    process.kill(pid);
-  } catch {
-    // Already gone.
+  // A daemon that shut down removed its daemon.json, and its pid may already belong to some
+  // other process. Only a daemon that is still there (its own temp daemon.json says so) is
+  // killed, and only ever the one this run started.
+  if (existsSync(path.join(home, "daemon.json"))) {
+    try {
+      process.kill(pid, 0);
+      process.kill(pid);
+    } catch {
+      // Already gone.
+    }
   }
   await sleep(300);
 }
@@ -531,7 +537,10 @@ async function run(opts) {
         // Not a credential: the local mock accepts anything.
         ANTHROPIC_API_KEY: "mock-key-not-a-real-credential",
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        // Mock runs need no sign-in, so they keep transcripts and settings out of ~/.claude.
+        CLAUDE_CONFIG_DIR: path.join(root, "claude-config", name),
       };
+      mkdirSync(envs[name].CLAUDE_CONFIG_DIR, { recursive: true });
     }
   }
   try {
