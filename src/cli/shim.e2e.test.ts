@@ -97,6 +97,33 @@ describe("hook shim and daemon, end to end", () => {
     );
   });
 
+  it("delivers through the exact command `concurext init` writes", () => {
+    const c = fixture.worktree("feat/c");
+    const init = spawnSync(process.execPath, [MAIN, "init"], { cwd: c, env, encoding: "utf8" });
+    expect(init.status).toBe(0);
+    const settings = JSON.parse(
+      readFileSync(path.join(c, ".claude", "settings.local.json"), "utf8"),
+    );
+    const command: string = settings.hooks.SessionStart[0].hooks[0].command;
+    // The home runner, found through install.json. PATH is empty, so nothing else can match.
+    const [, script, rest] = /^node "([^"]+)" (.*)$/.exec(command) ?? [];
+    expect(path.resolve(script!)).toBe(path.join(home, "hook.mjs"));
+    const empty = path.join(fixture.root, "empty-path");
+    mkdirSync(empty, { recursive: true });
+    const result = spawnSync(process.execPath, [script!, ...rest!.split(" ")], {
+      cwd: c,
+      input: JSON.stringify({ session_id: "cccccccc", cwd: c, hook_event_name: "SessionStart" }),
+      env: { ...env, PATH: empty, Path: empty },
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    const output = JSON.parse(result.stdout);
+    expect(output.hookSpecificOutput.additionalContext).toContain(
+      'intent: "Change user IDs from integers to UUID strings"',
+    );
+  });
+
   it("exits 0 with no output on garbage input", () => {
     for (const input of ["", "not json", "{", "[]", '{"hook_event_name":"PreToolUse"}']) {
       const result = cli(["hook"], input);
@@ -150,6 +177,7 @@ describe("hook shim and daemon, end to end", () => {
     expect(snapshot.repos[0].sessions.map((s: { label: string }) => s.label).sort()).toEqual([
       "claude-code:aaaaaaaa",
       "claude-code:bbbbbbbb",
+      "claude-code:cccccccc",
     ]);
   });
 });
