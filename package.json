@@ -2,9 +2,28 @@
   "name": "concurext",
   "version": "0.0.1",
   "description": "Shared awareness for parallel AI coding agents",
-  "private": true,
+  "keywords": [
+    "ai",
+    "agents",
+    "claude-code",
+    "codex",
+    "cursor",
+    "coding-agents",
+    "git-worktree",
+    "mcp",
+    "developer-tools"
+  ],
+  "homepage": "https://github.com/EricFinland/concurext#readme",
+  "bugs": {
+    "url": "https://github.com/EricFinland/concurext/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EricFinland/concurext.git"
+  },
+  "license": "MIT",
+  "author": "Eric Catalano",
   "type": "module",
-  "license": "UNLICENSED",
   "engines": {
     "node": ">=22.13"
   },
@@ -24,7 +43,8 @@
     "demo": "npm run build && node scripts/demo.mjs",
     "check": "npm run lint && npm run typecheck && npm run test",
     "demo:team": "npm run build && node scripts/demo-team.mjs",
-    "readme:assets": "node scripts/readme-assets.mjs"
+    "readme:assets": "node scripts/readme-assets.mjs",
+    "prepare": "npm run build"
   },
   "dependencies": {
     "smol-toml": "^1.9.1",
