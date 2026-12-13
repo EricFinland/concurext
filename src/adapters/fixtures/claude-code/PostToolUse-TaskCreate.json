@@ -1,0 +1,25 @@
+{
+  "session_id": "<session-a>",
+  "transcript_path": "<home>\\.claude\\projects\\<project-a>\\<session-a>.jsonl",
+  "cwd": "<worktree-a>",
+  "prompt_id": "8ba917f1-badc-4efe-aa47-c5bf22a9c035",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "TaskCreate",
+  "tool_input": {
+    "subject": "Switch user ids to UUID strings",
+    "description": "Change User.id and getUser(id) from number to string, then update every caller.",
+    "activeForm": "Switching user ids to UUID strings"
+  },
+  "tool_response": {
+    "task": {
+      "id": "1",
+      "subject": "Switch user ids to UUID strings"
+    }
+  },
+  "tool_use_id": "toolu_<id>",
+  "duration_ms": 28
+}

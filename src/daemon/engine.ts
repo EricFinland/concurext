@@ -24,6 +24,13 @@ import { ulid } from "../util/ulid.js";
 import type { DeltaRow, SessionRow, Store } from "./store.js";
 
 const MINUTE = 60_000;
+const MAX_TASKS_PER_SESSION = 500;
+
+interface TaskInfo {
+  subject: string | null;
+  description: string | null;
+  status: string | null;
+}
 
 export interface EngineConfig {
   editWindowMs: number;
@@ -145,6 +152,12 @@ export class Engine {
   /** Symbols found at the pre-edit hook, joined with the post-edit ones for the touch record. */
   private readonly preEditSymbols = new Map<string, string[]>();
   private readonly background = new Set<Promise<unknown>>();
+  /**
+   * Tasks each session created with the task tools, by task id. TaskUpdate names a task only
+   * by id, so this is how an in-progress update finds the subject to use as intent. Kept in
+   * memory: after a daemon restart, intent falls back to prompts until the next TaskCreate.
+   */
+  private readonly tasks = new Map<string, Map<string, TaskInfo>>();
   private onChange: ((repo: string, workspace: string) => void) | undefined;
 
   constructor(
@@ -298,6 +311,7 @@ export class Engine {
       this.emit(session, "lease.released", { symbol: lease.symbol });
     }
     session.endedAt = this.now();
+    this.tasks.delete(session.id);
     this.store.saveSession(session);
     this.emit(session, "session.ended", { reason });
   }
@@ -506,10 +520,46 @@ export class Engine {
     }
   }
 
+  /** Task tools: the subject of the task in progress is the session's intent. */
+  private trackTask(
+    session: SessionRow,
+    tool: Extract<ToolCall, { type: "task_create" | "task_update" }>,
+  ): void {
+    let tasks = this.tasks.get(session.id);
+    if (!tasks) {
+      tasks = new Map();
+      this.tasks.set(session.id, tasks);
+    }
+    if (tool.type === "task_create") {
+      if (!tool.taskId) return;
+      tasks.set(tool.taskId, {
+        subject: tool.subject,
+        description: tool.description,
+        status: "pending",
+      });
+      // Bounded: a session that creates thousands of tasks keeps only the newest.
+      if (tasks.size > MAX_TASKS_PER_SESSION) tasks.delete(tasks.keys().next().value as string);
+      return;
+    }
+    const task = tasks.get(tool.taskId) ?? { subject: null, description: null, status: null };
+    if (tool.subject) task.subject = tool.subject;
+    if (tool.description) task.description = tool.description;
+    if (tool.status) task.status = tool.status;
+    tasks.set(tool.taskId, task);
+    const text = task.subject ?? task.description;
+    if (task.status === "in_progress" && text && (tool.status || tool.subject)) {
+      this.declareIntent(session, text, "todo");
+    }
+  }
+
   private async afterTool(session: SessionRow, tool: ToolCall): Promise<void> {
     const now = this.now();
     if (tool.type === "todos") {
       if (tool.inProgress) this.declareIntent(session, tool.inProgress, "todo");
+      return;
+    }
+    if (tool.type === "task_create" || tool.type === "task_update") {
+      this.trackTask(session, tool);
       return;
     }
     if (tool.type === "other") return;

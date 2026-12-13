@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 const MARKER = "concurext-hook";
 
 const EDIT_TOOLS = "Edit|Write|MultiEdit";
+/** Plan tools that carry intent: the older TodoWrite and the task tools that replaced it. */
+const PLAN_TOOLS = "TodoWrite|TaskCreate|TaskUpdate";
 
 interface HookEntry {
   matcher?: string;
@@ -29,7 +31,7 @@ function entries(command: string): Record<string, HookEntry> {
     SessionStart: { hooks: [hook(5)] },
     UserPromptSubmit: { hooks: [hook(5)] },
     PreToolUse: { matcher: EDIT_TOOLS, hooks: [hook(5)] },
-    PostToolUse: { matcher: `${EDIT_TOOLS}|Read|TodoWrite`, hooks: [hook(5)] },
+    PostToolUse: { matcher: `${EDIT_TOOLS}|Read|${PLAN_TOOLS}`, hooks: [hook(5)] },
     SessionEnd: { hooks: [hook(2)] },
   };
 }
