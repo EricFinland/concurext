@@ -9,7 +9,19 @@ const MARKER = "concurext-hook";
 
 const EDIT_TOOLS = "Edit|Write|MultiEdit";
 
-interface HookEntry {
+/**
+ * The Claude Code events and matchers Concurext listens to. The single source of truth for
+ * both `concurext init` and the plugin's hooks/hooks.json (a test keeps them in step).
+ */
+export const HOOK_EVENTS: readonly { event: string; matcher?: string; timeout: number }[] = [
+  { event: "SessionStart", timeout: 5 },
+  { event: "UserPromptSubmit", timeout: 5 },
+  { event: "PreToolUse", matcher: EDIT_TOOLS, timeout: 5 },
+  { event: "PostToolUse", matcher: `${EDIT_TOOLS}|Read|TodoWrite`, timeout: 5 },
+  { event: "SessionEnd", timeout: 2 },
+];
+
+export interface HookEntry {
   matcher?: string;
   hooks: { type: "command"; command: string; timeout: number }[];
 }
@@ -24,17 +36,17 @@ function hookCommand(): string {
 }
 
 function entries(command: string): Record<string, HookEntry> {
-  const hook = (timeout: number) => ({ type: "command" as const, command, timeout });
-  return {
-    SessionStart: { hooks: [hook(5)] },
-    UserPromptSubmit: { hooks: [hook(5)] },
-    PreToolUse: { matcher: EDIT_TOOLS, hooks: [hook(5)] },
-    PostToolUse: { matcher: `${EDIT_TOOLS}|Read|TodoWrite`, hooks: [hook(5)] },
-    SessionEnd: { hooks: [hook(2)] },
-  };
+  const result: Record<string, HookEntry> = {};
+  for (const { event, matcher, timeout } of HOOK_EVENTS) {
+    result[event] = {
+      ...(matcher ? { matcher } : {}),
+      hooks: [{ type: "command", command, timeout }],
+    };
+  }
+  return result;
 }
 
-function isOurs(entry: HookEntry): boolean {
+export function isOurs(entry: HookEntry): boolean {
   return entry.hooks?.some((h) => typeof h.command === "string" && h.command.includes(MARKER));
 }
 

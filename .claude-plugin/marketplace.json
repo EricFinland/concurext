@@ -1,0 +1,14 @@
+{
+  "name": "concurext",
+  "description": "Concurext: shared awareness for parallel AI coding agents",
+  "owner": {
+    "name": "Eric Catalano"
+  },
+  "plugins": [
+    {
+      "name": "concurext",
+      "source": "./plugin",
+      "description": "Hooks that report each Claude Code session to the local Concurext daemon and deliver notices when another agent's work intersects yours. Install the concurext command first."
+    }
+  ]
+}
