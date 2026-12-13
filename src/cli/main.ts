@@ -9,6 +9,7 @@ const HELP = `concurext: shared awareness for parallel AI coding agents
 Usage:
   concurext init [--user] [--remove]   Install (or remove) the Claude Code hooks
   concurext status [--watch] [--json]  Show active agents, leases and contract changes
+  concurext doctor [--json]            Check the install, hooks, daemon and team setup
   concurext login [--github <user>]    Prove which GitHub user this machine belongs to
   concurext team init|add|remove|...   Choose who shares awareness for this repo
   concurext relay [--port] [--host]    Run a relay that teammates' daemons connect to
@@ -38,6 +39,10 @@ async function main(): Promise<number> {
     case "board": {
       const { runStatus } = await import("./status.js");
       return runStatus(args);
+    }
+    case "doctor": {
+      const { runDoctor } = await import("./doctor.js");
+      return runDoctor(args);
     }
     case "login": {
       const { runLogin } = await import("./team.js");
