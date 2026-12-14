@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import path from "node:path";
 import type { RepoInfo } from "./types.js";
 import { canonicalPath } from "./util/paths.js";
@@ -33,6 +33,17 @@ export interface GitOps {
    * change what is read.
    */
   defaultBranchFile(workspace: string, relPath: string): Promise<string | null>;
+  /** The commit HEAD points at and the ref it is on (`HEAD` when detached), uncached. */
+  head(workspace: string): Promise<HeadState | null>;
+  /** Parents of a commit, first parent first. Null when it cannot be read. */
+  parents(workspace: string, commit: string): Promise<string[] | null>;
+  /** Forget everything cached about a workspace (after a checkout, reset or pull). */
+  invalidate(workspace: string): void;
+}
+
+export interface HeadState {
+  commit: string;
+  ref: string;
 }
 
 export class RealGit implements GitOps {
@@ -139,8 +150,76 @@ export class RealGit implements GitOps {
     return ref ? git(workspace, ["show", `${ref}:${relPath}`]) : null;
   }
 
+  async head(workspace: string): Promise<HeadState | null> {
+    const out = await git(workspace, ["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"]);
+    const [commit, ref] = (out ?? "").split(/\r?\n/);
+    return commit ? { commit, ref: ref || "HEAD" } : null;
+  }
+
+  async parents(workspace: string, commit: string): Promise<string[] | null> {
+    const out = await git(workspace, ["rev-list", "--parents", "-n", "1", commit]);
+    return out ? out.trim().split(/\s+/).slice(1) : null;
+  }
+
+  invalidate(workspace: string): void {
+    const key = canonicalPath(workspace);
+    this.repoCache.delete(key);
+    this.baselineCache.delete(key);
+    // A deliberate move of HEAD on the default branch also moves the pinned baseline.
+    this.pinnedHead.delete(key);
+  }
+
   async originUrl(workspace: string): Promise<string | null> {
     const url = await git(workspace, ["config", "--get", "remote.origin.url"]);
     return url?.trim() || null;
   }
+}
+
+/** Absolute path of a worktree's own git directory (`.git`, or `.git/worktrees/<name>`). */
+export async function gitDir(workspace: string): Promise<string | null> {
+  const out = await git(workspace, ["rev-parse", "--absolute-git-dir"]);
+  return out?.trim() ? path.resolve(out.trim()) : null;
+}
+
+/** Files git tracks under some paths (repo-relative, forward slashes), in one process. */
+export async function trackedFiles(workspace: string, paths: string[]): Promise<string[]> {
+  if (paths.length === 0) return [];
+  const out = await git(workspace, ["ls-files", "-z", "--", ...paths]);
+  return out ? out.split("\0").filter(Boolean) : [];
+}
+
+/**
+ * Which of the given repo-relative paths git ignores, in one process for the whole batch.
+ * Tracked files are never reported, as git does. Any failure counts as "none ignored".
+ */
+export function checkIgnored(workspace: string, paths: string[]): Promise<Set<string>> {
+  return new Promise((resolve) => {
+    if (paths.length === 0) return resolve(new Set());
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn("git", ["check-ignore", "--stdin", "-z"], {
+        cwd: workspace,
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "ignore"],
+      });
+    } catch {
+      return resolve(new Set());
+    }
+    const chunks: Buffer[] = [];
+    const timer = setTimeout(() => child.kill(), GIT_TIMEOUT_MS);
+    child.stdout?.on("data", (chunk: Buffer) => chunks.push(chunk));
+    child.on("error", () => {
+      clearTimeout(timer);
+      resolve(new Set());
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      // 0: some paths are ignored, 1: none are. Anything else is an error.
+      if (code !== 0) return resolve(new Set());
+      const out = Buffer.concat(chunks).toString("utf8");
+      resolve(new Set(out.split("\0").filter(Boolean)));
+    });
+    child.stdin?.on("error", () => undefined);
+    child.stdin?.end(`${paths.join("\0")}\0`);
+  });
 }

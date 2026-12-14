@@ -38,6 +38,11 @@ export interface DeltaRow extends ContractDelta {
   hash: string;
   session: string;
   ts: number;
+  /**
+   * Recorded by a silent rebaseline (a checkout, pull or bulk rewrite). Shown in status but
+   * sent to nobody until the delta changes again.
+   */
+  quiet?: boolean;
 }
 
 export interface DeliveryRow {
@@ -51,7 +56,7 @@ export interface DeliveryRow {
 
 export type TouchKind = "edit-symbol" | "edit-file" | "read-file";
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const TABLES = ["sessions", "events", "touches", "leases", "deltas", "notices", "deliveries"];
 
 const SCHEMA = `
@@ -80,7 +85,7 @@ CREATE INDEX IF NOT EXISTS leases_session ON leases (session);
 CREATE TABLE IF NOT EXISTS deltas (
   repo TEXT NOT NULL, workspace TEXT NOT NULL, symbol TEXT NOT NULL, file TEXT NOT NULL,
   kind TEXT NOT NULL, before TEXT, after TEXT, hash TEXT NOT NULL, session TEXT NOT NULL,
-  ts INTEGER NOT NULL, PRIMARY KEY (workspace, symbol)
+  ts INTEGER NOT NULL, quiet INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (workspace, symbol)
 );
 CREATE INDEX IF NOT EXISTS deltas_repo ON deltas (repo);
 CREATE TABLE IF NOT EXISTS notices (
@@ -142,6 +147,7 @@ function deltaFromRow(r: Row): DeltaRow {
     hash: r.hash as string,
     session: r.session as string,
     ts: r.ts as number,
+    quiet: r.quiet === 1,
   };
 }
 
@@ -426,17 +432,22 @@ export class Store {
     );
   }
 
+  deltasForWorkspace(workspace: string): DeltaRow[] {
+    return this.all("SELECT * FROM deltas WHERE workspace = ?", workspace).map(deltaFromRow);
+  }
+
   deltasForRepo(repo: string): DeltaRow[] {
     return this.all("SELECT * FROM deltas WHERE repo = ? ORDER BY ts", repo).map(deltaFromRow);
   }
 
   saveDelta(d: DeltaRow): void {
     this.run(
-      `INSERT INTO deltas (repo, workspace, symbol, file, kind, before, after, hash, session, ts)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO deltas (repo, workspace, symbol, file, kind, before, after, hash, session, ts,
+         quiet)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (workspace, symbol) DO UPDATE SET file = excluded.file, kind = excluded.kind,
          before = excluded.before, after = excluded.after, hash = excluded.hash,
-         session = excluded.session, ts = excluded.ts`,
+         session = excluded.session, ts = excluded.ts, quiet = excluded.quiet`,
       d.repo,
       d.workspace,
       d.symbol,
@@ -447,6 +458,7 @@ export class Store {
       d.hash,
       d.session,
       d.ts,
+      d.quiet ? 1 : 0,
     );
   }
 

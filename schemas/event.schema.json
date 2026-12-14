@@ -54,7 +54,7 @@
         "properties": {
           "data": {
             "type": "object",
-            "properties": { "reason": { "enum": ["hook", "heartbeat_timeout", "manual"] } }
+            "properties": { "reason": { "enum": ["hook", "heartbeat_timeout", "manual", "superseded"] } }
           }
         }
       }
@@ -84,7 +84,8 @@
             "properties": {
               "symbols": { "type": "array", "items": { "$ref": "#/$defs/symbolId" } },
               "mode": { "enum": ["read", "edit"] },
-              "file": { "type": "string" }
+              "file": { "type": "string" },
+              "source": { "enum": ["fs"], "description": "Seen by the filesystem watcher, not an edit tool hook" }
             }
           }
         }
@@ -103,7 +104,8 @@
               "before": { "type": ["string", "null"] },
               "after": { "type": ["string", "null"] },
               "before_hash": { "type": ["string", "null"] },
-              "after_hash": { "type": ["string", "null"] }
+              "after_hash": { "type": ["string", "null"] },
+              "silent": { "type": "boolean", "description": "Recorded by a rebaseline after a checkout or bulk change: sent to nobody" }
             }
           }
         }

@@ -18,6 +18,7 @@ import {
 } from "../util/paths.js";
 import { VERSION } from "../version.js";
 import { Engine } from "./engine.js";
+import { WatchManager } from "./fswatch.js";
 import { Store } from "./store.js";
 
 export interface DaemonInfo {
@@ -183,11 +184,26 @@ export async function startDaemon(): Promise<RunningDaemon | null> {
 
   const store = new Store(stateDbPath());
   const git = new RealGit();
-  // The relay client is created after the engine it feeds, so the callback looks it up late.
+  // The relay client and the watchers are created after the engine they are fed by, so the
+  // callbacks look them up late.
   let relay: RelayClient | null = null;
+  let watchers: WatchManager | null = null;
+  let lastActivity = Date.now();
   const engine = new Engine(store, git, {
     onChange: (repo, workspace) => relay?.notify(repo, workspace),
+    // Out of the hook's way: watching starts or stops just after the hook is answered.
+    onWorkspaces: () => setImmediate(() => watchers?.sync(engine.watchTargets())),
   });
+  // CONCUREXT_WATCH=off runs the daemon without a filesystem watcher (hook tool calls only).
+  if (process.env.CONCUREXT_WATCH !== "off") {
+    watchers = new WatchManager(engine, {
+      onBatch: () => {
+        lastActivity = Date.now();
+      },
+    });
+    // Sessions that outlived a previous daemon are watched again.
+    watchers.sync(engine.watchTargets());
+  }
   relay = new RelayClient({
     engine,
     git,
@@ -197,7 +213,6 @@ export async function startDaemon(): Promise<RunningDaemon | null> {
   });
   const token = randomBytes(24).toString("hex");
   const capture = new Capture();
-  let lastActivity = Date.now();
   let resolveClosed: () => void = () => undefined;
   const closed = new Promise<void>((resolve) => {
     resolveClosed = resolve;
@@ -214,8 +229,22 @@ export async function startDaemon(): Promise<RunningDaemon | null> {
 
       if (req.method === "GET" && url === "/v1/ping") return send(200, "ok");
       if (req.method === "GET" && url === "/v1/status") {
-        const status = { ...engine.status(), teams: relay?.status() ?? [] };
+        const status = {
+          ...engine.status(),
+          teams: relay?.status() ?? [],
+          watching: watchers?.list() ?? [],
+        };
         return send(200, JSON.stringify(status), "application/json");
+      }
+      if (req.method === "POST" && url === "/v1/watch") {
+        const { dir, stop } = JSON.parse(await readBody(req)) as { dir?: unknown; stop?: unknown };
+        const info = typeof dir === "string" ? await git.repoInfo(dir) : null;
+        if (!info) return send(400, "not inside a git repository");
+        if (!watchers) return send(409, "the watcher is turned off (CONCUREXT_WATCH=off)");
+        lastActivity = Date.now();
+        if (stop === true) watchers.unwatch(info.workspace);
+        else watchers.watch(info.workspace);
+        return send(200, JSON.stringify({ workspace: info.workspace }), "application/json");
       }
       if (req.method === "POST" && url === "/v1/shutdown") {
         send(200, "bye");
@@ -280,6 +309,7 @@ export async function startDaemon(): Promise<RunningDaemon | null> {
   function close(): Promise<void> {
     closing ??= (async () => {
       clearInterval(sweeper);
+      watchers?.close();
       await relay?.close();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());

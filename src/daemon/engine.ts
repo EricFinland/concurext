@@ -1,6 +1,6 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import type { GitOps } from "../git.js";
+import type { GitOps, HeadState } from "../git.js";
 import { contractDeltas } from "../index/diff.js";
 import { findLineRanges, indexSource, referenceName, symbolsInRange } from "../index/extract.js";
 import { renderBoard, renderInjection, renderNotice } from "../notices/render.js";
@@ -17,6 +17,7 @@ import type {
   NoticeKind,
   NoticePayload,
   Priority,
+  RepoInfo,
   ToolCall,
 } from "../types.js";
 import { canonicalPath, relativeInside, sha1 } from "../util/paths.js";
@@ -25,6 +26,12 @@ import type { DeltaRow, SessionRow, Store } from "./store.js";
 
 const MINUTE = 60_000;
 export const MAX_TASKS_PER_SESSION = 500;
+/** Vendor of the synthetic session that stands for a workspace with no hooked agent. */
+export const FS_VENDOR = "fs";
+/** Shown for a filesystem change that could not be attributed (design 6.5). */
+export const UNATTRIBUTED = "unattributed";
+/** Session id recorded on such a change. Never a stored session. */
+export const UNATTRIBUTED_SESSION = `${FS_VENDOR}:${UNATTRIBUTED}`;
 
 interface TaskInfo {
   subject: string | null;
@@ -47,6 +54,17 @@ export interface EngineConfig {
   todoIntentHoldMs: number;
   retentionMs: number;
   ignore: RegExp;
+  /** Several hooked sessions share a workspace: a hook call this recent claims an FS change. */
+  fsAttributionMs: number;
+  /** More than this many files changing within `bulkWindowMs` is a bulk operation. */
+  bulkFiles: number;
+  bulkWindowMs: number;
+  /** A watcher event this soon after a pre-edit hook waits for that edit's post-tool hook. */
+  toolEditGraceMs: number;
+  /** Files whose last seen state is kept per workspace, for change detection. */
+  maxTrackedFiles: number;
+  /** Larger files seen only through the watcher are skipped. */
+  maxWatchedFileBytes: number;
 }
 
 export const DEFAULT_CONFIG: EngineConfig = {
@@ -61,7 +79,32 @@ export const DEFAULT_CONFIG: EngineConfig = {
   todoIntentHoldMs: 30 * MINUTE,
   retentionMs: 7 * 24 * 60 * MINUTE,
   ignore: /(^|\/)(node_modules|dist|build|\.git|\.next|coverage|__pycache__|\.venv)\//,
+  fsAttributionMs: 30_000,
+  bulkFiles: 20,
+  bulkWindowMs: 2000,
+  toolEditGraceMs: 5000,
+  maxTrackedFiles: 5000,
+  maxWatchedFileBytes: 1024 * 1024,
 };
+
+/** What the daemon last saw of one file, to tell a real change from a re-save. */
+interface KnownFile {
+  rel: string;
+  /** Hash of the content with all whitespace removed: formatting changes keep it equal. */
+  norm: string;
+  /** Same kind of hash per symbol, to find which symbols a change touched. */
+  bodies: Map<string, string>;
+  mtimeMs: number;
+  size: number;
+}
+
+/** What the filesystem watcher knows about a batch besides its paths. */
+export interface FsBatchOptions {
+  /** The watcher dropped events because too many arrived at once. */
+  overflow?: boolean;
+  /** Something under the worktree's git directory changed, so HEAD may have moved. */
+  headMayHaveMoved?: boolean;
+}
 
 type DeliveryPoint = "session_start" | "prompt" | "pre_tool" | "post_tool";
 
@@ -93,8 +136,14 @@ export interface StatusSnapshot {
       kind: string;
       before: string | null;
       after: string | null;
+      /** Label of the session the change is attributed to, or "unattributed". */
+      by: string;
+      /** Recorded by a silent rebaseline: shown here, sent to nobody until it changes. */
+      quiet: boolean;
     }[];
   }[];
+  /** Added by the daemon: worktrees the filesystem watcher covers. */
+  watching?: { workspace: string; explicit: boolean; state: "watching" | "unavailable" }[];
   deliveries: {
     session: string;
     ts: number;
@@ -113,9 +162,63 @@ interface CachedIndex {
   index: FileIndex;
 }
 
+/** Label for changes seen in a worktree through the filesystem: `fs:<worktree folder>`. */
+export function fsLabel(workspace: string): string {
+  // A folder name is local, but it reaches other agents. Keep only safe characters.
+  const name = path
+    .basename(workspace)
+    .replace(/[^A-Za-z0-9._-]/g, "")
+    .slice(0, 24);
+  return `${FS_VENDOR}:${name || "worktree"}`;
+}
+
+export function fsSessionId(workspace: string): string {
+  return `${FS_VENDOR}:${sha1(canonicalPath(workspace)).slice(0, 16)}`;
+}
+
+/** Repo-relative paths are compared case-insensitively where the filesystem is. */
+function fileKey(rel: string): string {
+  return process.platform === "win32" ? rel.toLowerCase() : rel;
+}
+
+/** Hash that ignores every whitespace change, including line endings. */
+function compactHash(text: string): string {
+  return sha1(text.replace(/\s+/g, ""));
+}
+
+/** Per-symbol hashes of the source lines each symbol spans, whitespace removed. */
+function symbolBodies(index: FileIndex, source: string): Map<string, string> {
+  const lines = source.split(/\r?\n/);
+  const bodies = new Map<string, string>();
+  for (const symbol of index.symbols) {
+    if (symbol.id.endsWith("#file")) continue;
+    bodies.set(
+      symbol.id,
+      compactHash(lines.slice(symbol.startLine - 1, symbol.endLine).join("\n")),
+    );
+  }
+  return bodies;
+}
+
+/** Symbols added, removed or changed between two sets of body hashes. */
+function changedSymbols(before: Map<string, string> | null, after: Map<string, string>): string[] {
+  if (!before) return [...after.keys()];
+  const out = new Set<string>();
+  for (const [id, hash] of after) if (before.get(id) !== hash) out.add(id);
+  for (const id of before.keys()) if (!after.has(id)) out.add(id);
+  return [...out];
+}
+
 export function sessionLabel(
-  session: Pick<SessionRow, "vendor" | "vendorSession"> & { memberName?: string | null },
+  session: Pick<SessionRow, "vendor" | "vendorSession"> & {
+    memberName?: string | null;
+    member?: string | null;
+    workspace?: string;
+  },
 ): string {
+  if (session.vendor === FS_VENDOR && !session.member && session.workspace) {
+    return fsLabel(session.workspace);
+  }
   const label = `${session.vendor}:${session.vendorSession.slice(0, 8)}`;
   if (!session.memberName) return label;
   // A teammate chose this name. Keep only characters that are safe anywhere it is shown.
@@ -159,6 +262,21 @@ export class Engine {
    */
   private readonly tasks = new Map<string, Map<string, TaskInfo>>();
   private onChange: ((repo: string, workspace: string) => void) | undefined;
+  private onWorkspaces: (() => void) | undefined;
+  private readonly log: (message: string) => void;
+  private readonly logged = new Set<string>();
+
+  // Filesystem watcher state, per canonical workspace. All of it is bounded or pruned.
+  /** Last state of each file the daemon processed, by file key. */
+  private readonly known = new Map<string, Map<string, KnownFile>>();
+  /** Edit tool calls between their pre- and post-tool hooks, by workspace and file key. */
+  private readonly toolEdits = new Map<string, number>();
+  private readonly heads = new Map<string, HeadState>();
+  /** Recent files changed without a matching edit tool call, for the bulk rule. */
+  private readonly bursts = new Map<string, { ts: number; file: string }[]>();
+  /** After a rebaseline, batches until this time belong to the same bulk operation. */
+  private readonly quietUntil = new Map<string, number>();
+  private readonly baselineStates = new Map<string, KnownFile | null>();
 
   constructor(
     private readonly store: Store,
@@ -168,18 +286,47 @@ export class Engine {
       config?: Partial<EngineConfig>;
       /** Called after local state of a repo may have changed (used to publish to a relay). */
       onChange?: (repo: string, workspace: string) => void;
+      /** Called when a session starts or ends, so the daemon can update what it watches. */
+      onWorkspaces?: () => void;
+      log?: (message: string) => void;
     } = {},
   ) {
     this.onChange = options.onChange;
+    this.onWorkspaces = options.onWorkspaces;
+    this.log = options.log ?? ((message) => console.error(new Date().toISOString(), message));
     this.now = options.now ?? Date.now;
     this.config = { ...DEFAULT_CONFIG, ...options.config };
   }
 
   /** Hook calls are processed one at a time so state transitions never interleave. */
   handle(event: HookEvent, options: HandleOptions = {}): Promise<HookResult> {
-    const run = this.queue.then(() => this.process(event, options));
+    return this.serial(() => this.process(event, options));
+  }
+
+  /** Run after everything already queued, before anything queued later. */
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(work);
     this.queue = run.catch(() => undefined);
     return run;
+  }
+
+  private logOnce(key: string, message: string): void {
+    if (this.logged.has(key)) return;
+    if (this.logged.size > 1000) this.logged.clear();
+    this.logged.add(key);
+    try {
+      this.log(message);
+    } catch {
+      // Logging must never affect hook handling.
+    }
+  }
+
+  private workspacesChanged(): void {
+    try {
+      this.onWorkspaces?.();
+    } catch {
+      // Watching is best effort and must never affect hook handling.
+    }
   }
 
   private inBackground(work: Promise<unknown>): void {
@@ -235,6 +382,13 @@ export class Engine {
         vendor: knownVendor(event.vendor),
         ...(session.model ? { model: session.model } : {}),
       });
+      // A hooked agent now speaks for this workspace instead of its filesystem stand-in.
+      const standIn = this.store.getSession(fsSessionId(session.workspace));
+      if (standIn && standIn.endedAt === null) {
+        this.endSession(standIn, "superseded");
+        this.changed(standIn);
+      }
+      this.workspacesChanged();
     } else {
       session.repo = info.repo;
       session.workspace = info.workspace;
@@ -306,7 +460,10 @@ export class Engine {
       .filter((s) => s.id !== session.id && workspaceKey(s) !== own);
   }
 
-  private endSession(session: SessionRow, reason: "hook" | "heartbeat_timeout" | "manual"): void {
+  private endSession(
+    session: SessionRow,
+    reason: "hook" | "heartbeat_timeout" | "manual" | "superseded",
+  ): void {
     for (const lease of this.store.releaseLeases(session.id)) {
       this.emit(session, "lease.released", { symbol: lease.symbol });
     }
@@ -314,6 +471,7 @@ export class Engine {
     this.tasks.delete(session.id);
     this.store.saveSession(session);
     this.emit(session, "session.ended", { reason });
+    if (session.vendor !== FS_VENDOR) this.workspacesChanged();
   }
 
   /** Periodic maintenance: expire leases, time out silent sessions, compact old rows. */
@@ -417,16 +575,47 @@ export class Engine {
     }
   }
 
-  private async baselineIndex(session: SessionRow, rel: string): Promise<FileIndex | null> {
-    const commit = await this.git.baselineCommit(session.workspace, session.branch);
+  private async baselineIndex(
+    place: Pick<SessionRow, "repo" | "workspace" | "branch">,
+    rel: string,
+  ): Promise<FileIndex | null> {
+    return (await this.baselineEntry(place, rel))?.index ?? null;
+  }
+
+  /** A file at the workspace's baseline: its index and, for change detection, its hashes. */
+  private async baselineEntry(
+    place: Pick<SessionRow, "repo" | "workspace" | "branch">,
+    rel: string,
+  ): Promise<{ index: FileIndex | null; state: KnownFile | null } | null> {
+    const commit = await this.git.baselineCommit(place.workspace, place.branch);
     if (!commit) return null;
-    const key = `${session.repo}\n${commit}\n${rel}`;
-    if (this.baselineCache.has(key)) return this.baselineCache.get(key) ?? null;
-    const source = await this.git.showFile(session.workspace, commit, rel);
+    const key = `${place.repo}\n${commit}\n${rel}`;
+    if (this.baselineCache.has(key)) {
+      return {
+        index: this.baselineCache.get(key) ?? null,
+        state: this.baselineStates.get(key) ?? null,
+      };
+    }
+    const source = await this.git.showFile(place.workspace, commit, rel);
     const index = source === null ? null : await indexSource(rel, source);
-    if (this.baselineCache.size > 2000) this.baselineCache.clear();
+    if (this.baselineCache.size > 2000) {
+      this.baselineCache.clear();
+      this.baselineStates.clear();
+    }
     this.baselineCache.set(key, index);
-    return index;
+    this.baselineStates.set(
+      key,
+      source === null || !index
+        ? null
+        : {
+            rel,
+            norm: compactHash(source),
+            bodies: symbolBodies(index, source),
+            mtimeMs: 0,
+            size: 0,
+          },
+    );
+    return { index, state: this.baselineStates.get(key) ?? null };
   }
 
   private async relativePath(session: SessionRow, file: string): Promise<string | null> {
@@ -448,6 +637,8 @@ export class Engine {
     if (tool.type !== "edit" && tool.type !== "write") return;
     const rel = await this.relativePath(session, tool.file);
     if (!rel) return;
+    // The watcher will see this write too. It waits for the post-tool hook instead.
+    this.noteToolEdit(session.workspace, rel);
 
     const index = await this.indexFile(session.workspace, rel);
     let symbols: string[] = [];
@@ -603,10 +794,438 @@ export class Engine {
     for (const symbol of symbols) this.store.touch(session.id, "edit-symbol", symbol, now);
     this.claim(session, [...symbols]);
     this.emit(session, "touch", { symbols: [...symbols], mode: "edit", file: rel });
+    // What the watcher will see next is this same content: it must not count it again.
+    this.toolEdits.delete(`${canonicalPath(session.workspace)}\n${fileKey(rel)}`);
+    await this.rememberFromDisk(session.workspace, rel, index);
 
     this.fileOverlap(session, rel);
     await this.refreshDeltas(session, rel, index);
     await this.reconcileContracts(session.repo);
+  }
+
+  // --- filesystem changes (design 6.5) ---------------------------------------
+
+  private noteToolEdit(workspace: string, rel: string): void {
+    const now = this.now();
+    if (this.toolEdits.size > 1000) {
+      // Post-tool hooks that never came (the tool failed or the agent was killed).
+      for (const [key, ts] of this.toolEdits) {
+        if (now - ts > this.config.toolEditGraceMs) this.toolEdits.delete(key);
+      }
+    }
+    this.toolEdits.set(`${canonicalPath(workspace)}\n${fileKey(rel)}`, now);
+  }
+
+  private knownFile(workspace: string, rel: string): KnownFile | null {
+    return this.known.get(canonicalPath(workspace))?.get(fileKey(rel)) ?? null;
+  }
+
+  private remember(workspace: string, state: KnownFile): void {
+    const ws = canonicalPath(workspace);
+    let files = this.known.get(ws);
+    if (!files) {
+      files = new Map();
+      this.known.set(ws, files);
+    }
+    const key = fileKey(state.rel);
+    files.delete(key);
+    files.set(key, state);
+    if (files.size > this.config.maxTrackedFiles) {
+      // Oldest first. A forgotten file is compared with the baseline next time instead.
+      files.delete(files.keys().next().value as string);
+      this.logOnce(
+        `cap:${ws}`,
+        `watcher: more than ${this.config.maxTrackedFiles} changed files in ${workspace}, forgetting the oldest`,
+      );
+    }
+  }
+
+  private forget(workspace: string, rel: string): void {
+    this.known.get(canonicalPath(workspace))?.delete(fileKey(rel));
+  }
+
+  /** Record a file's current state after an edit tool call, so its watcher event is a no-op. */
+  private async rememberFromDisk(
+    workspace: string,
+    rel: string,
+    index: FileIndex | null,
+  ): Promise<void> {
+    try {
+      const abs = path.join(workspace, rel);
+      const info = await stat(abs);
+      const source = await readFile(abs, "utf8");
+      this.remember(workspace, {
+        rel,
+        norm: compactHash(source),
+        bodies: index ? symbolBodies(index, source) : new Map(),
+        mtimeMs: info.mtimeMs,
+        size: info.size,
+      });
+    } catch {
+      this.forget(workspace, rel);
+    }
+  }
+
+  /** Local workspaces with at least one live hooked session: the ones to watch. */
+  watchTargets(): string[] {
+    const out = new Map<string, string>();
+    for (const s of this.store.activeSessions()) {
+      if (s.member || s.vendor === FS_VENDOR) continue;
+      out.set(canonicalPath(s.workspace), s.workspace);
+    }
+    return [...out.values()];
+  }
+
+  /** Remember where HEAD is when watching starts, so that a later move is recognized. */
+  async noteHead(workspace: string): Promise<void> {
+    const head = await this.git.head(workspace);
+    if (head) this.heads.set(canonicalPath(workspace), head);
+  }
+
+  /** Drop what the watcher kept about a workspace that is no longer watched. */
+  forgetWorkspace(workspace: string): void {
+    const ws = canonicalPath(workspace);
+    this.known.delete(ws);
+    this.heads.delete(ws);
+    this.bursts.delete(ws);
+    this.quietUntil.delete(ws);
+    for (const key of this.toolEdits.keys()) {
+      if (key.startsWith(`${ws}\n`)) this.toolEdits.delete(key);
+    }
+  }
+
+  /** Files under a directory that the daemon knows about, for when the directory is deleted. */
+  knownFilesUnder(workspace: string, dir: string): string[] {
+    const ws = canonicalPath(workspace);
+    const prefix = `${fileKey(dir)}/`;
+    const out = new Map<string, string>();
+    for (const state of this.known.get(ws)?.values() ?? []) {
+      if (fileKey(state.rel).startsWith(prefix)) out.set(fileKey(state.rel), state.rel);
+    }
+    for (const delta of this.store.deltasForWorkspace(ws)) {
+      if (fileKey(delta.file).startsWith(prefix)) out.set(fileKey(delta.file), delta.file);
+    }
+    return [...out.values()];
+  }
+
+  /**
+   * One debounced batch of changed files from the filesystem watcher. Returns the files to
+   * hand back later because an edit tool call on them has not finished yet.
+   */
+  async fileChanges(
+    workspace: string,
+    files: string[],
+    options: FsBatchOptions = {},
+  ): Promise<{ deferred: string[] }> {
+    const info = await this.git.repoInfo(workspace);
+    if (!info) return { deferred: [] };
+    const ws = canonicalPath(info.workspace);
+
+    if ((await this.headMoved(info.workspace, options)) || options.overflow) {
+      await this.serial(() => this.rebaseline(info));
+      return { deferred: [] };
+    }
+    const now = this.now();
+    if (files.length > 0 && now < (this.quietUntil.get(ws) ?? 0)) {
+      // Trailing files of a checkout or bulk rewrite that just happened.
+      await this.serial(() => this.rebaseline(info));
+      return { deferred: [] };
+    }
+
+    const deferred: string[] = [];
+    const changed: string[] = [];
+    for (const rel of files) {
+      const pending = this.toolEdits.get(`${ws}\n${fileKey(rel)}`);
+      if (pending !== undefined && now - pending < this.config.toolEditGraceMs) {
+        deferred.push(rel);
+        continue;
+      }
+      const known = this.knownFile(info.workspace, rel);
+      const current = await this.statInside(info.workspace, rel);
+      if (current === "outside") continue;
+      // Unchanged since the daemon last processed it (an edit tool call, most often).
+      const same = current?.mtimeMs === known?.mtimeMs && current?.size === known?.size;
+      if (known && current?.isFile() && same) continue;
+      changed.push(rel);
+    }
+
+    // Design 6.5: more than `bulkFiles` files changing within `bulkWindowMs` without matching
+    // edit tool calls is a bulk operation (formatter, codegen, a script).
+    const window = (this.bursts.get(ws) ?? []).filter(
+      (e) => now - e.ts <= this.config.bulkWindowMs,
+    );
+    for (const rel of changed) window.push({ ts: now, file: fileKey(rel) });
+    this.bursts.set(ws, window);
+    if (new Set(window.map((e) => e.file)).size > this.config.bulkFiles) {
+      this.bursts.delete(ws);
+      await this.serial(() => this.rebaseline(info));
+      return { deferred };
+    }
+
+    for (const rel of changed) {
+      // Git and parser work outside the queue, so a hook call never waits behind it.
+      await this.baselineEntry(info, rel).catch(() => null);
+      await this.indexFile(info.workspace, rel);
+      // One file per turn: a hook call that arrives meanwhile goes before the next file.
+      await this.serial(() => this.fsFileChanged(info, rel));
+    }
+    return { deferred };
+  }
+
+  /** True when HEAD moved in a way that moves the files under the worktree. */
+  private async headMoved(workspace: string, options: FsBatchOptions): Promise<boolean> {
+    const ws = canonicalPath(workspace);
+    const last = this.heads.get(ws);
+    if (last && !options.headMayHaveMoved) return false;
+    const head = await this.git.head(workspace);
+    if (!head) return false;
+    this.heads.set(ws, head);
+    if (!last || (last.commit === head.commit && last.ref === head.ref)) return false;
+    if (last.ref !== head.ref) return true; // checkout or switch
+    // One new commit on top of the old HEAD is a commit: nothing moved under the worktree.
+    // Anything else on the same branch is a reset, rebase, merge or pull.
+    const parents = await this.git.parents(workspace, head.commit);
+    return !(parents?.length === 1 && parents[0] === last.commit);
+  }
+
+  /** Who a filesystem change in this workspace is attributed to (design 6.5). */
+  private attribute(info: RepoInfo): SessionRow | null {
+    const ws = canonicalPath(info.workspace);
+    const hooked = this.store
+      .activeSessions(info.repo)
+      .filter((s) => !s.member && s.vendor !== FS_VENDOR && workspaceKey(s) === ws);
+    if (hooked.length === 1) return hooked[0] as SessionRow;
+    if (hooked.length === 0) return this.fsSession(info);
+    const latest = hooked.reduce((a, b) => (b.lastSeen > a.lastSeen ? b : a));
+    return this.now() - latest.lastSeen <= this.config.fsAttributionMs ? latest : null;
+  }
+
+  /** The synthetic `fs:<workspace>` session for a workspace with no hooked session. */
+  private fsSession(info: RepoInfo): SessionRow {
+    const id = fsSessionId(info.workspace);
+    const now = this.now();
+    const existing = this.store.getSession(id);
+    if (existing && existing.endedAt === null) {
+      existing.lastSeen = now;
+      existing.branch = info.branch;
+      this.store.saveSession(existing);
+      return existing;
+    }
+    const session: SessionRow = {
+      id,
+      vendor: FS_VENDOR,
+      vendorSession: id.slice(FS_VENDOR.length + 1),
+      repo: info.repo,
+      workspace: info.workspace,
+      branch: info.branch,
+      model: null,
+      intent: null,
+      intentSource: null,
+      intentAt: null,
+      startedAt: now,
+      lastSeen: now,
+      endedAt: null,
+      boardHash: null,
+      member: null,
+      memberName: null,
+    };
+    this.store.saveSession(session);
+    this.emit(session, "session.started", { vendor: FS_VENDOR });
+    return session;
+  }
+
+  /** Stand-in for events and deltas that belong to no session. Never stored as a session. */
+  private unattributed(info: RepoInfo): SessionRow {
+    const now = this.now();
+    return {
+      id: UNATTRIBUTED_SESSION,
+      vendor: FS_VENDOR,
+      vendorSession: UNATTRIBUTED,
+      repo: info.repo,
+      workspace: info.workspace,
+      branch: info.branch,
+      model: null,
+      intent: null,
+      intentSource: null,
+      intentAt: null,
+      startedAt: now,
+      lastSeen: now,
+      endedAt: null,
+      boardHash: null,
+      member: null,
+      memberName: null,
+    };
+  }
+
+  /** Stat a worktree file without following a link out of the worktree. Null when gone. */
+  private async statInside(
+    workspace: string,
+    rel: string,
+  ): Promise<import("node:fs").Stats | null | "outside"> {
+    try {
+      const [real, root] = await Promise.all([
+        realpath(path.join(workspace, rel)),
+        realpath(workspace),
+      ]);
+      return relativeInside(root, real) ? await stat(real) : "outside";
+    } catch {
+      return null;
+    }
+  }
+
+  /** The current content of a worktree file, null when it is gone, "skip" when out of bounds. */
+  private async readWorktreeFile(
+    workspace: string,
+    rel: string,
+  ): Promise<{ source: string; mtimeMs: number; size: number } | null | "skip"> {
+    const abs = path.join(workspace, rel);
+    try {
+      // Never follow a link out of the worktree.
+      const [real, root] = await Promise.all([realpath(abs), realpath(workspace)]);
+      if (!relativeInside(root, real)) return "skip";
+      const info = await stat(real);
+      if (!info.isFile()) return "skip";
+      if (info.size > this.config.maxWatchedFileBytes) {
+        this.logOnce(`size:${abs}`, `watcher: skipping ${abs}, larger than the watcher limit`);
+        return "skip";
+      }
+      return { source: await readFile(real, "utf8"), mtimeMs: info.mtimeMs, size: info.size };
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : "skip";
+    }
+  }
+
+  /** One file changed on disk without (or after) an edit tool call. Runs in the queue. */
+  private async fsFileChanged(info: RepoInfo, rel: string): Promise<void> {
+    const current = await this.readWorktreeFile(info.workspace, rel);
+    if (current === "skip") return;
+    const before =
+      this.knownFile(info.workspace, rel) ?? (await this.baselineEntry(info, rel))?.state ?? null;
+    const norm = current ? compactHash(current.source) : null;
+    if ((before?.norm ?? null) === norm) {
+      // Nothing but whitespace changed (a formatter, line endings), or nothing at all.
+      if (current && before) {
+        this.remember(info.workspace, {
+          ...before,
+          rel,
+          mtimeMs: current.mtimeMs,
+          size: current.size,
+        });
+      }
+      return;
+    }
+
+    const index = current ? await this.indexFile(info.workspace, rel) : null;
+    const bodies =
+      index && current ? symbolBodies(index, current.source) : new Map<string, string>();
+    const symbols = changedSymbols(before?.bodies ?? null, bodies);
+    if (current) {
+      this.remember(info.workspace, {
+        rel,
+        norm: norm as string,
+        bodies,
+        mtimeMs: current.mtimeMs,
+        size: current.size,
+      });
+    } else {
+      this.forget(info.workspace, rel);
+    }
+
+    const session = this.attribute(info);
+    const now = this.now();
+    if (session) {
+      // Design 8.1: attributed filesystem changes count as the session's own edits.
+      this.store.touch(session.id, "edit-file", rel, now);
+      for (const symbol of symbols) this.store.touch(session.id, "edit-symbol", symbol, now);
+      this.claim(session, symbols);
+      this.emit(session, "touch", { symbols, mode: "edit", file: rel, source: "fs" });
+      this.fileOverlap(session, rel);
+      await this.refreshDeltas(session, rel, index);
+    } else {
+      // Several agents share this workspace and none of them just acted: nobody's touch set.
+      const nobody = this.unattributed(info);
+      this.emit(nobody, "touch", { symbols, mode: "edit", file: rel, source: "fs" });
+      await this.refreshDeltas(nobody, rel, index);
+    }
+    await this.reconcileContracts(info.repo);
+    this.changed(info);
+  }
+
+  /**
+   * Design 6.5, bulk operations: the worktree moved under everyone (checkout, rebase, pull,
+   * reset) or was rewritten wholesale. Recompute the deltas already recorded for it against
+   * the (possibly new) baseline, and send nothing about it.
+   */
+  private async rebaseline(info: RepoInfo): Promise<void> {
+    const now = this.now();
+    const ws = canonicalPath(info.workspace);
+    this.git.invalidate(info.workspace);
+    const fresh = (await this.git.repoInfo(info.workspace)) ?? info;
+    this.known.delete(ws);
+    this.bursts.delete(ws);
+    this.quietUntil.set(ws, now + this.config.bulkWindowMs);
+    for (const session of this.store.activeSessions(fresh.repo)) {
+      if (session.member || workspaceKey(session) !== ws || session.branch === fresh.branch)
+        continue;
+      session.branch = fresh.branch;
+      this.store.saveSession(session);
+    }
+
+    const actor = this.attribute(fresh) ?? this.unattributed(fresh);
+    const recorded = this.store.deltasForWorkspace(ws);
+    // Changes recorded moments ago were probably the first files of this same operation.
+    const recent = now - this.config.bulkWindowMs;
+    for (const file of new Set(recorded.map((d) => d.file))) {
+      const index = await this.indexFile(fresh.workspace, file);
+      if (index && (index.hasErrors || !index.lang)) continue;
+      const baseline = await this.baselineIndex(fresh, file);
+      if (baseline?.hasErrors) continue;
+      const current = contractDeltas(file, baseline, index);
+      const old = new Map(recorded.filter((d) => d.file === file).map((d) => [d.symbol, d]));
+
+      for (const delta of current.values()) {
+        const hash = sha1(`${delta.kind}\n${delta.before ?? ""}\n${delta.after ?? ""}`);
+        const was = old.get(delta.symbol);
+        if (was && was.hash === hash && (was.quiet || was.ts < recent)) continue;
+        this.store.saveDelta({
+          ...delta,
+          repo: fresh.repo,
+          workspace: ws,
+          hash,
+          session: was?.session ?? actor.id,
+          ts: now,
+          quiet: true,
+        });
+        this.silence(ws, delta.symbol);
+        this.emit(actor, "contract.changed", {
+          symbol: delta.symbol,
+          kind: delta.kind,
+          before: delta.before,
+          after: delta.after,
+          silent: true,
+        });
+      }
+      for (const was of old.values()) {
+        if (current.has(was.symbol)) continue;
+        this.store.deleteDelta(ws, was.symbol);
+        this.silence(ws, was.symbol);
+        this.emit(actor, "contract.changed", {
+          symbol: was.symbol,
+          kind: "reverted",
+          before: was.after,
+          after: was.before,
+          silent: true,
+        });
+      }
+    }
+    this.changed(fresh);
+  }
+
+  /** Take back undelivered notices about a delta, without sending anything in their place. */
+  private silence(workspace: string, symbol: string): void {
+    for (const notice of this.store.noticesAbout("contract_change", `${workspace}|${symbol}`)) {
+      if (notice.status === "pending") this.store.setNoticeStatus(notice.id, "withdrawn");
+    }
   }
 
   /** Rule 3, P2: a peer is editing a different symbol in a file this session is editing. */
@@ -725,7 +1344,8 @@ export class Engine {
 
     // Only sessions on this machine get notices from here. A mirrored session is told by
     // its own daemon, which can read its files.
-    for (const session of (only ?? active).filter((s) => !s.member)) {
+    // A filesystem stand-in has no hooks to receive anything through.
+    for (const session of (only ?? active).filter((s) => !s.member && s.vendor !== FS_VENDOR)) {
       const own = workspaceKey(session);
       const editSymbols = new Set(
         this.store.touches(session.id, "edit-symbol", now - this.config.editWindowMs),
@@ -735,7 +1355,8 @@ export class Engine {
       if (editFiles.length === 0 && readFiles.length === 0) continue;
 
       for (const delta of deltas) {
-        if (delta.workspace === own) continue;
+        // Quiet deltas came from a checkout or bulk rewrite: visible in status, sent to nobody.
+        if (delta.workspace === own || delta.quiet) continue;
         const owner = owners.get(delta.workspace);
         if (!owner) continue;
 
@@ -750,8 +1371,13 @@ export class Engine {
 
         const hit = await this.contractRelevance(session, delta, editSymbols, editFiles, readFiles);
         if (!hit) continue;
+        // An unattributed change is the worktree's, not any one agent's.
+        const from =
+          delta.session === UNATTRIBUTED_SESSION
+            ? { peer: fsLabel(owner.workspace), peerBranch: owner.branch }
+            : peerFields(owner);
         this.queueNotice(session.id, "contract_change", subject, hit.priority, delta.hash, {
-          ...peerFields(owner),
+          ...from,
           symbol: delta.symbol,
           deltaKind: delta.kind,
           before: delta.before,
@@ -832,7 +1458,8 @@ export class Engine {
       ),
       deltas: this.store.deltasForRepo(repo).flatMap((d) => {
         const owner = byWorkspace.get(d.workspace);
-        if (!owner) return [];
+        // Quiet deltas are sent to nobody, on this machine or any other.
+        if (!owner || d.quiet) return [];
         return [
           {
             workspace: opaque(d.workspace),
@@ -1032,8 +1659,10 @@ export class Engine {
     stateHash: string,
     payload: NoticePayload,
   ): void {
-    // Notices are delivered through hooks, and a mirrored session's hooks run elsewhere.
-    if (this.store.getSession(toSession)?.member) return;
+    // Notices are delivered through hooks. A mirrored session's hooks run elsewhere, and a
+    // filesystem stand-in has none.
+    const to = this.store.getSession(toSession);
+    if (to?.member || to?.vendor === FS_VENDOR) return;
     const existing = this.store.getNotice(toSession, kind, subject);
     if (existing && existing.stateHash === stateHash) {
       if (existing.status === "delivered") return;
@@ -1206,13 +1835,18 @@ export class Engine {
           tokensLastHour: this.store.tokensSince(s.id, now - 60 * MINUTE),
           pending: this.store.pendingNotices(s.id).length,
         })),
-        deltas: this.store.deltasForRepo(repo).map((d) => ({
-          workspace: d.workspace,
-          symbol: d.symbol,
-          kind: d.kind,
-          before: d.before,
-          after: d.after,
-        })),
+        deltas: this.store.deltasForRepo(repo).map((d) => {
+          const by = d.session === UNATTRIBUTED_SESSION ? null : this.store.getSession(d.session);
+          return {
+            workspace: d.workspace,
+            symbol: d.symbol,
+            kind: d.kind,
+            before: d.before,
+            after: d.after,
+            by: by ? sessionLabel(by) : UNATTRIBUTED,
+            quiet: d.quiet === true,
+          };
+        }),
       })),
       deliveries: this.store.recentDeliveries(15).map((d) => ({
         session: d.session,
