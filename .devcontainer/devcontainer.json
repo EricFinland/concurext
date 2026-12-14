@@ -1,0 +1,17 @@
+{
+  "name": "Concurext",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
+  "postCreateCommand": "npm ci && npm run build",
+  "postAttachCommand": "echo 'Try: npm run demo (three agents, one machine) or npm run demo:team (two machines through a relay)'",
+  "customizations": {
+    "codespaces": {
+      "openFiles": ["README.md"]
+    },
+    "vscode": {
+      "extensions": ["biomejs.biome"]
+    }
+  },
+  "hostRequirements": {
+    "cpus": 2
+  }
+}

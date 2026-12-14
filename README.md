@@ -7,10 +7,12 @@
 
 <p align="center">
   <a href="https://github.com/EricFinland/concurext/actions/workflows/ci.yml"><img src="https://github.com/EricFinland/concurext/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://codespaces.new/EricFinland/concurext?quickstart=1"><img src="https://github.com/codespaces/badge.svg" alt="Open in GitHub Codespaces" height="20"></a>
 </p>
 
 <p align="center">
   <a href="https://ericfinland.github.io/concurext/">Try it in your browser</a> ·
+  <a href="https://ericfinland.github.io/concurext/guides/">Guides</a> ·
   <a href="#install">Install</a> ·
   <a href="#see-it-run">Demo</a> ·
   <a href="#how-it-works">How it works</a> ·
@@ -206,7 +208,9 @@ If you used the plugin, run `claude plugin uninstall concurext@concurext` instea
 
 ## See it run
 
-From a clone of this repository, with Node 22.13 or newer and git:
+No install needed: [open this repository in GitHub Codespaces](https://codespaces.new/EricFinland/concurext?quickstart=1), wait for the setup to finish, and run `npm run demo` in its terminal.
+
+Or from a clone of this repository, with Node 22.13 or newer and git:
 
 ```bash
 npm install
