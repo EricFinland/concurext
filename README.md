@@ -10,9 +10,11 @@
 </p>
 
 <p align="center">
+  <a href="https://ericfinland.github.io/concurext/">Try it in your browser</a> ·
   <a href="#install">Install</a> ·
   <a href="#see-it-run">Demo</a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#concurext-and-claude-codes-cross-session-messaging">vs built-in messaging</a> ·
   <a href="#the-injection-boundary">Injection boundary</a> ·
   <a href="#across-machines">Teams</a> ·
   <a href="#numbers">Numbers</a> ·
@@ -68,26 +70,43 @@ That is the whole product: a notice like this, delivered **only when two agents'
 
 > [!NOTE]
 > Early build. Works end to end for Claude Code, on one machine and across machines, with 175 tests. The hooks, board and notices have been checked with the real Claude Code CLI driving a scripted model, but not yet with a real model or on real multi-agent work. See [Status](#status).
+>
+> **Looking for testers.** If you run parallel Claude Code sessions in worktrees, try it and tell us whether the notices help or just add noise in [Discussions](https://github.com/EricFinland/concurext/discussions/10). The most useful contribution right now is a [real-model benchmark run](https://github.com/EricFinland/concurext/issues/3).
+
+## Concurext and Claude Code's cross-session messaging
+
+Claude Code 2.1.224 added [cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging): Claude in one of your sessions can write a message to another of your sessions. It is a good fit for handing over a finding or asking a peer for status. Concurext solves a narrower problem in a different way, and the two work side by side:
+
+| | Cross-session messaging | Concurext |
+|---|---|---|
+| Who decides to tell the other session | The model, when it judges a peer needs to know | Nobody. The daemon compares exported signatures with tree-sitter on every edit |
+| What triggers it | Whatever Claude notices | A contract change, rename or deletion that intersects code the other session edited or imports, or two sessions starting on the same function |
+| Cost when nothing overlaps | Whatever the model chooses to send | Zero tokens |
+| What arrives | Free text from another model | A fixed, sanitized notice; peer text can never read as an instruction ([ADR 0005](docs/decisions/0005-peer-notices-are-data.md)) |
+| Reach | Your own sessions, on your machines | Your sessions, and teammates' sessions on other machines through a relay your team runs |
+| Sessions in the same worktree | Yes | No, by design: Concurext tracks sessions in separate worktrees |
 
 ## Install
 
 You need Node.js 22.13 or newer, git, and [Claude Code](https://code.claude.com). Nothing is hosted: Concurext runs on your machine, and a team that wants to share across machines runs its own relay.
 
 ```bash
-npm pack github:EricFinland/concurext
+npm install -g https://github.com/EricFinland/concurext/releases/latest/download/concurext.tgz
 ```
 
+This installs the latest [release](https://github.com/EricFinland/concurext/releases) straight from GitHub. To pin a version, use its file instead, for example `releases/download/v0.1.0/concurext-0.1.0.tgz`. Once Concurext is on npm, `npm install -g concurext` will work too.
+
+<details>
+<summary>Build from source instead</summary>
+
 ```bash
+npm pack github:EricFinland/concurext
 npm install -g ./concurext-*.tgz
 ```
 
-In PowerShell, which does not expand the `*` for npm:
+In PowerShell, which does not expand the `*` for npm, use `npm install -g (Get-Item .\concurext-*.tgz).FullName` for the second line. (`npm install -g github:EricFinland/concurext` in one step does not work: current npm versions mishandle global installs of git packages that need a build.)
 
-```powershell
-npm install -g (Get-Item .\concurext-*.tgz).FullName
-```
-
-The first command fetches the source from this repository and builds a package file (`concurext-<version>.tgz`) in the current folder. The second installs it. Delete the file afterwards. Once Concurext is on npm, `npm install -g concurext` will replace both steps. (`npm install -g github:EricFinland/concurext` in one step does not work: current npm versions mishandle global installs of git packages that need a build.)
+</details>
 
 ### Turn it on
 
@@ -197,12 +216,12 @@ npm install
 npm run demo
 ```
 
-Three scripted agents, three git worktrees, one repo. The agents are scripted. Everything else is real: each line is a hook call through the real shim to a real daemon.
+Three scripted agents, three git worktrees, one repo. The agents are scripted. Everything else is real: each line is a hook call through the real shim to a real daemon. The recording below is that output, replayed at reading speed. For a step-by-step version you can scrub through, see the [collision simulator](https://ericfinland.github.io/concurext/).
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/demo-dark.svg">
-    <img src="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/demo-light.svg" alt="Demo output: agent A edits getUser and hears nothing. Agent B writes a caller of the old signature and gets a P0 notice. Agent B is warned before editing a function agent C holds. Agent A works alone in a file and hears nothing." width="100%">
+    <img src="https://raw.githubusercontent.com/EricFinland/concurext/main/docs/assets/demo-light.svg" alt="Recording of npm run demo: three agents start in three worktrees, agent A changes the signature of getUser, agent B gets a P0 contract_change notice after writing a caller of the old one, agent B is warned before editing a function agent C holds, and agent A, working alone, receives nothing." width="100%">
   </picture>
 </p>
 
@@ -410,7 +429,7 @@ Measured on one Windows 11 machine. A first reading, not a benchmark.
 
 | | |
 |---|---|
-| Hook latency, hooks that inject nothing | about 75 ms p50 / 115 ms p95 over 16 calls of the scripted demo, including Node startup (design target: p95 under 150 ms) |
+| Hook latency, hooks that inject nothing | about 185 ms p50 / 315 ms max over the 12 non-injecting calls of the scripted demo on 2026-12-13, including Node startup. Over the design target (p95 under 150 ms). Readings vary a lot on this machine: the same demo gave 75 ms p50 / 115 ms p95 on 2026-11-10 |
 | Hook latency, hooks that inject a notice | about 370 ms p50 / 460 ms max end to end, as measured by Claude Code in the [real-session harness](docs/real-session-test.md) (mock mode, 3 runs). Over the target |
 | Tokens injected, agent with no overlap | 0 |
 | Tokens injected, agent that hit two collisions | 332 in the scripted demo. 454 in the real-session harness (board, two P0 notices, one P1) |
@@ -460,7 +479,7 @@ From a clone without a global install, run them as `node dist/cli/main.js <comma
 - Not yet run with a real model. The agents in the tests and demos are scripted, and the real-session harness has so far driven real Claude Code with a scripted model only.
 - A "before the edit" notice arrives after the edit. Claude Code attaches `PreToolUse` context after the tool's result, so a P1 lease notice reaches the model once its edit has already landed. Fine for awareness, not for prevention.
 - P2 notices wait for the next prompt. A headless session with a single prompt (`claude -p`) never has one, so its P2 notices stay pending.
-- Hooks that inject a notice are slow on Windows: about 370 ms p50 and 460 ms max end to end, against a 150 ms p95 target. Hooks that inject nothing are around 115 ms p95.
+- Hooks that inject a notice are slow on Windows: about 370 ms p50 and 460 ms max end to end, against a 150 ms p95 target. Hooks that inject nothing took about 185 ms p50 in the latest scripted demo. Profiling help is welcome ([issue 9](https://github.com/EricFinland/concurext/issues/9)).
 - After upgrading, re-run `concurext init` to pick up new hook matchers (0.1.0 added the task tools on `PostToolUse`).
 - If your home folder is itself a git repo, folders under it that are not repos look like part of that repo to Concurext.
 - A brand-new repo with no commits is not recognized until its first commit.
