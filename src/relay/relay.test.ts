@@ -588,7 +588,19 @@ describe("two machines through a relay", () => {
     await a.edit("src/routes/user.ts", ...UUID_EDIT);
     await eventually(() => bob.engine.status().repos[0]?.deltas.length === 1);
 
-    const dump = JSON.stringify(relay.dump());
+    // Ciphertext, keys and signatures are random base64, so a short needle such as "Bob" turns
+    // up in them by chance (about 1 run in 70). Search the dump with those values masked, and
+    // separately search what each of them decodes to, so plaintext that was merely base64
+    // encoded is still caught.
+    const blobs: string[] = [];
+    const dump = JSON.stringify(relay.dump(), (_key, value) => {
+      if (typeof value === "string" && /^[A-Za-z0-9+/_-]{40,}={0,2}$/.test(value)) {
+        blobs.push(value);
+        return "<blob>";
+      }
+      return value;
+    });
+    const decoded = blobs.map((b) => Buffer.from(b, "base64").toString("utf8")).join("\n");
     for (const secret of [
       "confidential",
       "billing",
@@ -605,6 +617,10 @@ describe("two machines through a relay", () => {
       TEAM_ID,
     ]) {
       expect(dump).not.toContain(secret);
+      expect(decoded).not.toContain(secret);
+      // Needles of 8 or more characters cannot match random base64 by chance, so they are also
+      // checked against the raw values (a channel id equal to the origin hash must still fail).
+      if (secret.length >= 8) expect(blobs.join("\n")).not.toContain(secret);
     }
     // The operator sees routing metadata only: opaque ids, sequence numbers and sizes.
     expect(Object.keys(relay.dump()[0] ?? {}).sort()).toEqual(
