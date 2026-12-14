@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Running parallel Claude Code sessions with git worktrees</title>
+<meta name="description" content="Parallel Claude Code sessions in git worktrees: setup, claude --worktree, ports, env files, dependencies, rebasing, merge order, and what still breaks.">
+<link rel="canonical" href="https://ericfinland.github.io/concurext/guides/parallel-claude-code-worktrees.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Cpath d='M6 10h12M6 22h12' stroke-width='3.5' stroke-linecap='round' stroke='%2358a6ff'/%3E%3Cpath d='M6 22h12' stroke-width='3.5' stroke-linecap='round' stroke='%23e3b341'/%3E%3Ccircle cx='19' cy='10' r='3.5' fill='%2358a6ff'/%3E%3Ccircle cx='19' cy='22' r='3.5' fill='%23e3b341'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="guide.css">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Concurext">
+<meta property="og:url" content="https://ericfinland.github.io/concurext/guides/parallel-claude-code-worktrees.html">
+<meta property="og:title" content="Running parallel Claude Code sessions with git worktrees">
+<meta property="og:description" content="Setup, claude --worktree, ports and env files per worktree, dependency installs, keeping branches fresh, merge order, and what breaks between branches.">
+<meta property="og:image" content="https://ericfinland.github.io/concurext/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Concurext: two green branches, one broken merge.">
+<meta property="article:modified_time" content="2026-12-14">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Running parallel Claude Code sessions with git worktrees">
+<meta name="twitter:description" content="Setup, claude --worktree, ports and env files per worktree, dependency installs, keeping branches fresh, merge order, and what breaks between branches.">
+<meta name="twitter:image" content="https://ericfinland.github.io/concurext/og.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Running parallel Claude Code sessions with git worktrees",
+  "description": "Parallel Claude Code sessions in git worktrees: setup, claude --worktree, ports, env files, dependencies, rebasing, merge order, and what still breaks.",
+  "url": "https://ericfinland.github.io/concurext/guides/parallel-claude-code-worktrees.html",
+  "mainEntityOfPage": "https://ericfinland.github.io/concurext/guides/parallel-claude-code-worktrees.html",
+  "image": "https://ericfinland.github.io/concurext/og.png",
+  "dateModified": "2026-12-14",
+  "inLanguage": "en",
+  "proficiencyLevel": "Beginner",
+  "about": ["Claude Code", "git worktree", "parallel AI coding agents"],
+  "author": { "@type": "Person", "name": "Eric Catalano", "url": "https://github.com/EricFinland" },
+  "publisher": { "@type": "Person", "name": "Eric Catalano", "url": "https://github.com/EricFinland" },
+  "isPartOf": { "@type": "WebSite", "name": "Concurext", "url": "https://ericfinland.github.io/concurext/" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top wrap">
+  <a class="brand" href="../">
+    <svg class="mark" viewBox="0 0 44 30" aria-hidden="true"><path d="M2 6H22" class="m-a"/><path d="M2 24H22" class="m-b"/><path d="M22 6C34 6 34 24 22 24" class="m-link"/><circle cx="22" cy="6" r="4" class="d-a"/><circle cx="22" cy="24" r="4" class="d-b"/></svg>
+    <span>concurext</span>
+  </a>
+  <nav aria-label="Site">
+    <ul>
+      <li><a href="../">Simulator</a></li>
+      <li><a href="./">Guides</a></li>
+      <li><a href="https://github.com/EricFinland/concurext">GitHub</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+<article class="doc">
+  <p class="crumbs"><a href="./">Guides</a> / Parallel sessions with worktrees</p>
+  <p class="kicker">Guide</p>
+  <h1>Running parallel Claude Code sessions with git worktrees</h1>
+  <p class="lede">Two Claude Code sessions in one checkout will overwrite each other's files. Give each session its own git worktree and they stop colliding on disk. This guide covers the setup, the parts people trip over (ports, env files, dependencies), how to keep branches fresh and merge them, and the one class of problem worktrees do not solve.</p>
+  <p class="byline">Updated 2026-12-14 · Commands checked with git and Claude Code 2.1.291</p>
+
+  <nav class="toc" aria-labelledby="toc-title">
+    <h2 id="toc-title">On this page</h2>
+    <ol>
+      <li><a href="#why-worktrees">Why worktrees</a></li>
+      <li><a href="#create-with-git">Create worktrees with git</a></li>
+      <li><a href="#claude-worktree-flag">Or use claude --worktree</a></li>
+      <li><a href="#naming">Naming</a></li>
+      <li><a href="#ports-env">Ports, env files and databases</a></li>
+      <li><a href="#dependencies">Installing dependencies</a></li>
+      <li><a href="#keep-fresh">Keeping branches fresh</a></li>
+      <li><a href="#merge-order">Merge order</a></li>
+      <li><a href="#what-breaks">What still breaks</a></li>
+      <li><a href="#catch-it">How to catch it</a></li>
+      <li><a href="#cleanup">Cleaning up</a></li>
+      <li><a href="#checklist">Checklist</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="why-worktrees">Why worktrees</h2>
+  <p>A <a href="https://git-scm.com/docs/git-worktree">git worktree</a> is an extra working directory attached to the same repository. Each worktree has its own files, its own index and its own checked-out branch, while all of them share one object store and one set of branches. For parallel agents that is the right split:</p>
+  <ul>
+    <li>Each session edits its own copy of the files, so one session's half-finished edit never shows up in another session's build or tests.</li>
+    <li>Commits made in one worktree are visible to the others immediately, as branches. No push or fetch is needed to rebase one worktree onto another's work.</li>
+    <li>A worktree is cheaper than a second clone: no second copy of the history, and no second remote to keep in sync.</li>
+  </ul>
+  <p>Git allows a branch to be checked out in only one worktree at a time, so every session gets its own branch by construction.</p>
+
+  <h2 id="create-with-git">Create worktrees with git</h2>
+  <p>From your main checkout, create one worktree per task, each on a new branch. Putting them next to the repository keeps paths short:</p>
+<pre tabindex="0"><code>git fetch origin
+git worktree add -b feat-uuid-ids ../shop-uuid-ids origin/main
+git worktree add -b feat-display-name ../shop-display-name origin/main
+git worktree list</code></pre>
+  <p>Then start one session in each, in separate terminals:</p>
+<pre tabindex="0"><code>cd ../shop-uuid-ids &amp;&amp; claude
+cd ../shop-display-name &amp;&amp; claude</code></pre>
+  <p>To work on a branch that already exists, leave out <code>-b</code>: <code>git worktree add ../shop-fix fix-issue-456</code>.</p>
+
+  <h2 id="claude-worktree-flag">Or let Claude Code create them: <code>claude --worktree</code></h2>
+  <p>Claude Code has a flag for this, <code>--worktree</code> (short <code>-w</code>), present in <code>claude --help</code> for 2.1.291:</p>
+<pre tabindex="0"><code>claude --worktree uuid-ids
+claude --worktree display-name    # in a second terminal</code></pre>
+  <p>What the <a href="https://code.claude.com/docs/en/worktrees">Claude Code worktree docs</a> describe:</p>
+  <ul>
+    <li>The worktree is created under <code>.claude/worktrees/&lt;name&gt;/</code> at the repository root, on a new branch named <code>worktree-&lt;name&gt;</code>. Leave out the name and Claude Code makes one up.</li>
+    <li>By default it branches from the repository's default branch on the remote (the <code>worktree.baseRef</code> setting, <code>"fresh"</code>). Set it to <code>"head"</code> to branch from your current local <code>HEAD</code> instead.</li>
+    <li>The repository needs at least one commit, and interactive runs need the folder to be trusted first (run <code>claude</code> there once).</li>
+    <li>Add <code>.claude/worktrees/</code> to <code>.gitignore</code> so the worktrees do not show up as untracked files in your main checkout.</li>
+    <li>A <code>.worktreeinclude</code> file at the repository root (<code>.gitignore</code> syntax) lists gitignored files, such as <code>.env</code>, to copy into each new worktree.</li>
+    <li><code>claude --worktree "#1234"</code> creates a worktree from a pull request's head commit.</li>
+  </ul>
+  <p>Use plain <code>git worktree add</code> when you want the worktree outside the repository or on a specific existing branch.</p>
+
+  <h2 id="naming">Naming worktrees and branches</h2>
+  <p>Name both after the task, not the agent: <code>feat-uuid-ids</code> tells you what to merge, <code>agent-2</code> does not. A few conventions that pay off:</p>
+  <ul>
+    <li>Use the same short name for the folder and the branch (<code>../shop-uuid-ids</code> on <code>feat-uuid-ids</code>), so <code>git worktree list</code> reads like a task list.</li>
+    <li>Prefix the folder with the repository name when worktrees sit next to the repository. Two repositories' worktrees will otherwise share names in one parent folder.</li>
+    <li>Name the session too (<code>claude --name uuid-ids</code> or <code>/rename</code>). Session names are how you find a session again, and how Claude Code's cross-session messaging addresses one.</li>
+  </ul>
+
+  <h2 id="ports-env">Ports, env files and databases</h2>
+  <p>Worktrees isolate files. They do not isolate anything else on your machine, and that is where most parallel setups break first.</p>
+  <h3 id="ports">Ports</h3>
+  <p>Two worktrees that both start a dev server on port 3000 will fight over it, and whichever loses may silently pick another port or exit. Give each worktree its own port. Most dev servers accept a port flag or read a <code>PORT</code> variable; check yours. A per-worktree, gitignored env file is the simplest place for it:</p>
+  <span class="file">../shop-uuid-ids/.env.local</span>
+<pre tabindex="0"><code>PORT=3101
+DATABASE_URL=postgres://localhost:5432/shop_uuid_ids</code></pre>
+  <p>If you copy env files into new worktrees with <code>.worktreeinclude</code> or a script, remember they arrive with the main checkout's values. Change the port after copying.</p>
+  <h3 id="env-files">Env files</h3>
+  <p>Gitignored files such as <code>.env</code> are not part of a new worktree, because a worktree is a fresh checkout of tracked files. Copy them in (<code>.worktreeinclude</code> does this for <code>claude --worktree</code>), or symlink them if every worktree really should share one file. Claude Code's docs also warn that gitignored files do not count as work when it decides whether to remove a worktree on exit, so a worktree's only copy of an edited <code>.env</code> can be lost.</p>
+  <h3 id="databases">Databases, containers and caches</h3>
+  <ul>
+    <li><strong>Databases.</strong> If two branches run different migrations against one shared development database, each will see a schema the other changed. Use one database (or schema) per worktree when a task touches migrations.</li>
+    <li><strong>Docker Compose.</strong> Set <code>COMPOSE_PROJECT_NAME</code> per worktree so container, network and volume names do not collide, and map different host ports.</li>
+    <li><strong>Shared caches and global state.</strong> Anything outside the worktree (a global tool cache, a file in your home folder, a local queue) is still shared. Know which of your tools write there.</li>
+    <li><strong>Stash.</strong> <code>git stash</code> is shared by all worktrees of a repository. A stash made in one worktree appears in the others' <code>git stash list</code>.</li>
+  </ul>
+
+  <h2 id="dependencies">Installing dependencies</h2>
+  <p>Each worktree needs its own dependency install: <code>node_modules</code>, a Python virtual environment, build output. Run the install in the worktree before the session starts, or tell the session to do it first. Some notes:</p>
+  <ul>
+    <li>Use the lockfile install (<code>npm ci</code>, <code>pnpm install --frozen-lockfile</code>, <code>uv sync --frozen</code>, or your tool's equivalent), so every worktree gets the versions on its branch.</li>
+    <li>Package managers with a shared global store, such as pnpm, make repeated installs much cheaper in disk and time than copying <code>node_modules</code> around.</li>
+    <li>Do not symlink one worktree's <code>node_modules</code> into another. Branches that change dependencies will then silently test against the wrong versions.</li>
+    <li>If two sessions both add dependencies, expect a lockfile conflict at merge time. Merge one, rebase the other, and regenerate its lockfile rather than hand-merging it.</li>
+  </ul>
+
+  <h2 id="keep-fresh">Keeping branches fresh</h2>
+  <p>A worktree branch starts going stale the moment another branch merges. The longer it runs, the more its picture of the codebase differs from what it will be merged into. Habits that keep the gap small:</p>
+  <ul>
+    <li><strong>Rebase onto main when something lands.</strong> In each active worktree: <code>git fetch origin &amp;&amp; git rebase origin/main</code>, then run the typecheck and tests again.</li>
+    <li><strong>Rebase onto a sibling when you depend on it.</strong> Branches are shared between worktrees, so a session that needs another session's unmerged change can run <code>git rebase feat-uuid-ids</code> directly. Only do this for real dependencies; it ties the merge order of the two branches together.</li>
+    <li><strong>Keep tasks small.</strong> An hour-long task has far less room to drift than a day-long one. Splitting work so each session finishes and merges quickly is the cheapest coordination there is.</li>
+    <li><strong>Commit inside the worktree often.</strong> Small commits make rebases easier to resolve, for you and for the agent.</li>
+  </ul>
+  <p>A rebase only helps with what has already merged. It says nothing about what another session is changing right now; see <a href="#what-breaks">What still breaks</a>.</p>
+
+  <h2 id="merge-order">Merge order</h2>
+  <p>When several branches are ready, the order matters:</p>
+  <ol>
+    <li><strong>Interface changes first.</strong> Merge the branch that changes shared contracts (function signatures, types, API shapes, schemas) before the branches that use them. The others then rebase onto the new contract and fix their code on their own branch, where it is visible and testable.</li>
+    <li><strong>Small before large</strong>, when nothing else decides. Small branches are quicker to rebase over.</li>
+    <li><strong>Rebase, check, merge, one at a time.</strong> After each merge, rebase the next branch onto the new main and run the full typecheck and tests on it before merging. Merging several branches that were each tested only against an older main is exactly how breaks slip in.</li>
+  </ol>
+
+  <h2 id="what-breaks">What still breaks: conflicts git cannot see</h2>
+  <p>Git reports a conflict when two branches change the same lines. It does not report a <strong>semantic conflict</strong>: two changes in different places that are each correct but wrong together. With parallel agents these are common, because each session works fast and confidently against the code it can see in its own worktree.</p>
+  <ul>
+    <li>Session A changes <code>getUser(id: number)</code> to <code>getUser(id: string)</code> and updates every caller it can find. Session B, in another worktree, writes a new caller that passes a number. Both branches typecheck. The merge is textually clean. The merged code does not typecheck.</li>
+    <li>A renames or deletes an exported function that B starts importing.</li>
+    <li>A adds a required parameter, changes a return type, removes an enum member or a config key that B now relies on.</li>
+    <li>A changes behavior without changing the signature (a function that used to return <code>undefined</code> now throws). No type checker sees this; only tests do.</li>
+  </ul>
+  <p>Each branch's CI tests the branch against the main it started from, not against the other branch, so both are green until they meet. The full worked example, with the real typecheck output, is in <a href="why-parallel-agents-break-merges.html">Why parallel AI coding agents break your merge</a>.</p>
+
+  <h2 id="catch-it">How to catch it</h2>
+  <p>No single method covers everything. In rough order of how early they catch a break:</p>
+  <h3 id="catch-split">Split work so it does not intersect</h3>
+  <p>Give sessions tasks that touch different modules, and keep cross-cutting changes (renames, signature changes, schema changes) in a session of their own that merges first. This prevents most conflicts, but it relies on knowing in advance what each task will touch.</p>
+  <h3 id="catch-trial-merge">Trial-merge before you merge</h3>
+  <p>You can test the combination of branches locally, without touching any of them, in a throwaway detached worktree:</p>
+<pre tabindex="0"><code>git worktree add --detach ../shop-trial origin/main
+cd ../shop-trial
+git merge --no-edit feat-uuid-ids
+git merge --no-edit feat-display-name
+npm ci &amp;&amp; npx tsc --noEmit &amp;&amp; npm test
+cd - &amp;&amp; git worktree remove --force ../shop-trial</code></pre>
+  <p>This catches the break before either branch merges, but only when you remember to run it, and only for work that is already committed.</p>
+  <h3 id="catch-ci">CI on the merge result</h3>
+  <p>Make CI test what will actually land: a merge queue (GitHub's merge queue tests each pull request merged with the base branch and the pull requests ahead of it), or a branch protection rule that requires branches to be up to date before merging. This is the backstop every parallel setup should have. It catches breaks reliably, but late: after both sessions have finished and moved on.</p>
+  <h3 id="catch-messaging">Claude Code's cross-session messaging</h3>
+  <p>Claude Code can send a message from one of your sessions to another (<a href="https://code.claude.com/docs/en/cross-session-messaging">cross-session messaging</a>, v2.1.224 or later on macOS and Linux, v2.1.234 or later on native Windows, on by default). Claude can decide to send one itself, for example after a change that affects another session's work, or you can ask it to ("tell the session in the display-name worktree that getUser now takes a string"). Run <code>/list-agents</code> to see which sessions it can reach. It is flexible and needs no setup. Whether a warning is sent depends on the sending model noticing that the other session is affected.</p>
+  <h3 id="catch-teams">Agent teams</h3>
+  <p><a href="https://code.claude.com/docs/en/agent-teams">Agent teams</a> (experimental, enabled with <code>CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1</code>) run a lead session that spawns teammates, with a shared task list and direct messages between them. They suit work you plan as one team from the start. The docs recommend splitting work so each teammate owns a different set of files, and note that a team uses significantly more tokens than a single session.</p>
+  <h3 id="catch-concurext">Concurext</h3>
+  <p><a href="https://github.com/EricFinland/concurext">Concurext</a> is a local daemon plus Claude Code hooks for sessions in separate worktrees. It parses the files each session edits, and when one session changes the contract of an exported symbol (a signature, a rename, a deletion) that another session edited or imports, it injects a short, fixed-format notice into that other session's context at its next hook call. Nothing is sent when work does not intersect. It is early: it supports TypeScript, JavaScript and Python contracts, Claude Code only, and has been verified end to end with the real Claude Code CLI driving a scripted model, not yet with real-model runs. It complements CI on the merge result; it does not replace it.</p>
+  <p>The comparison of all of these, with trade-offs, is in <a href="why-parallel-agents-break-merges.html#approaches">the companion guide</a>.</p>
+
+  <h2 id="cleanup">Cleaning up</h2>
+<pre tabindex="0"><code>git worktree list
+git worktree remove ../shop-uuid-ids      # refuses if there are uncommitted changes
+git branch -d feat-uuid-ids               # after it merged
+git worktree prune                        # forget worktrees whose folders were deleted by hand</code></pre>
+  <p>Worktrees made by <code>claude --worktree</code> are checked when you exit an interactive session: a clean one from an unnamed session is removed with its branch, and one with changes or new commits prompts you to keep or remove it. Headless <code>claude -p --worktree</code> runs have no exit prompt and leave their worktrees for you to remove; if git refuses because the worktree is locked, run <code>git worktree unlock</code> on it first.</p>
+
+  <h2 id="checklist">Checklist</h2>
+  <ul>
+    <li>One worktree and one branch per task, named after the task.</li>
+    <li><code>.claude/worktrees/</code> in <code>.gitignore</code> if you use <code>claude --worktree</code>.</li>
+    <li>Env files copied in, with a unique port (and database, and Compose project name) per worktree.</li>
+    <li>Dependencies installed from the lockfile in each worktree.</li>
+    <li>Cross-cutting changes in their own task, merged first.</li>
+    <li>Rebase active branches when something lands; rerun the typecheck and tests.</li>
+    <li>Trial-merge locally before merging two branches that touch related code.</li>
+    <li>CI that tests the merge result: a merge queue or up-to-date branches.</li>
+    <li>Something that tells a session about a peer's breaking change while it is still working: cross-session messaging, an agent team, or Concurext.</li>
+  </ul>
+
+  <h2 id="related">Related guides</h2>
+  <ul class="cards">
+    <li><h3><a href="why-parallel-agents-break-merges.html">Why parallel AI coding agents break your merge</a></h3><p>The failure mode with a real typecheck error, and a fair comparison of ways to catch it.</p></li>
+    <li><h3><a href="claude-code-hooks-payloads.html">Claude Code hook payloads: real examples</a></h3><p>The exact JSON your hooks receive, and how to send context back to the model.</p></li>
+  </ul>
+
+  <section class="try" aria-labelledby="try-title">
+    <h2 id="try-title">Try Concurext</h2>
+    <p>If you already run parallel Claude Code sessions in worktrees, Concurext tells a session when another session's change breaks code it is writing, while it is still working. Local, MIT licensed, nothing hosted. Needs Node.js 22.13 or newer, git and Claude Code.</p>
+<pre tabindex="0"><code>npm install -g https://github.com/EricFinland/concurext/releases/latest/download/concurext.tgz</code></pre>
+    <p>Then run <code>concurext init</code> in each worktree. Watch a collision play out in the <a href="../">simulator</a>, or read the <a href="https://github.com/EricFinland/concurext">README on GitHub</a>.</p>
+  </section>
+</article>
+</main>
+
+<footer class="foot wrap">
+  <ul>
+    <li><a href="../">Simulator</a></li>
+    <li><a href="./">Guides</a></li>
+    <li><a href="https://github.com/EricFinland/concurext">GitHub</a></li>
+    <li><a href="https://github.com/EricFinland/concurext/blob/main/LICENSE">MIT license</a></li>
+  </ul>
+  <p>No cookies, no trackers, no external requests.</p>
+</footer>
+</body>
+</html>

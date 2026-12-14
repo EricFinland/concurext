@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Claude Code hook payloads: real JSON examples for every event</title>
+<meta name="description" content="Real stdin JSON for Claude Code's SessionStart, UserPromptSubmit, PreToolUse, PostToolUse and SessionEnd hooks (2.1.291), and how to return additionalContext.">
+<link rel="canonical" href="https://ericfinland.github.io/concurext/guides/claude-code-hooks-payloads.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Cpath d='M6 10h12M6 22h12' stroke-width='3.5' stroke-linecap='round' stroke='%2358a6ff'/%3E%3Cpath d='M6 22h12' stroke-width='3.5' stroke-linecap='round' stroke='%23e3b341'/%3E%3Ccircle cx='19' cy='10' r='3.5' fill='%2358a6ff'/%3E%3Ccircle cx='19' cy='22' r='3.5' fill='%23e3b341'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="guide.css">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Concurext">
+<meta property="og:url" content="https://ericfinland.github.io/concurext/guides/claude-code-hooks-payloads.html">
+<meta property="og:title" content="Claude Code hook payloads: real JSON examples for every event">
+<meta property="og:description" content="The exact stdin JSON Claude Code 2.1.291 sends to SessionStart, UserPromptSubmit, PreToolUse, PostToolUse and SessionEnd hooks, and how to inject context back.">
+<meta property="og:image" content="https://ericfinland.github.io/concurext/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Concurext: two green branches, one broken merge.">
+<meta property="article:modified_time" content="2026-12-14">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Claude Code hook payloads: real JSON examples for every event">
+<meta name="twitter:description" content="The exact stdin JSON Claude Code 2.1.291 sends to SessionStart, UserPromptSubmit, PreToolUse, PostToolUse and SessionEnd hooks, and how to inject context back.">
+<meta name="twitter:image" content="https://ericfinland.github.io/concurext/og.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Claude Code hook payloads: real examples",
+  "description": "Real stdin JSON for Claude Code's SessionStart, UserPromptSubmit, PreToolUse, PostToolUse and SessionEnd hooks (2.1.291), and how to return additionalContext.",
+  "url": "https://ericfinland.github.io/concurext/guides/claude-code-hooks-payloads.html",
+  "mainEntityOfPage": "https://ericfinland.github.io/concurext/guides/claude-code-hooks-payloads.html",
+  "image": "https://ericfinland.github.io/concurext/og.png",
+  "dateModified": "2026-12-14",
+  "inLanguage": "en",
+  "proficiencyLevel": "Expert",
+  "about": ["Claude Code", "Claude Code hooks", "additionalContext", "PreToolUse", "PostToolUse"],
+  "author": { "@type": "Person", "name": "Eric Catalano", "url": "https://github.com/EricFinland" },
+  "publisher": { "@type": "Person", "name": "Eric Catalano", "url": "https://github.com/EricFinland" },
+  "isPartOf": { "@type": "WebSite", "name": "Concurext", "url": "https://ericfinland.github.io/concurext/" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top wrap">
+  <a class="brand" href="../">
+    <svg class="mark" viewBox="0 0 44 30" aria-hidden="true"><path d="M2 6H22" class="m-a"/><path d="M2 24H22" class="m-b"/><path d="M22 6C34 6 34 24 22 24" class="m-link"/><circle cx="22" cy="6" r="4" class="d-a"/><circle cx="22" cy="24" r="4" class="d-b"/></svg>
+    <span>concurext</span>
+  </a>
+  <nav aria-label="Site">
+    <ul>
+      <li><a href="../">Simulator</a></li>
+      <li><a href="./">Guides</a></li>
+      <li><a href="https://github.com/EricFinland/concurext">GitHub</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+<article class="doc">
+  <p class="crumbs"><a href="./">Guides</a> / Hook payloads</p>
+  <p class="kicker">Reference</p>
+  <h1>Claude Code hook payloads: real examples</h1>
+  <p class="lede">The exact JSON Claude Code writes to a hook's stdin for <code>SessionStart</code>, <code>UserPromptSubmit</code>, <code>PreToolUse</code>, <code>PostToolUse</code> and <code>SessionEnd</code>, what each field means, and how to send context back to the model without it being silently dropped.</p>
+  <p class="byline">Updated 2026-12-14 · Verified against Claude Code 2.1.291</p>
+
+  <div class="note verified">
+    <p><strong>Where these payloads come from.</strong> They were captured on 2026-12-13 from Claude Code 2.1.291 on Windows 11, running headless (<code>claude -p</code>) in two git worktrees. Claude Code itself ran the tools and fired the hooks; only the model's choices came from a scripted local stand-in for the Messages API, so the payload shapes are what the CLI really sends. They are the committed test fixtures in <a href="https://github.com/EricFinland/concurext/tree/main/src/adapters/fixtures/claude-code">src/adapters/fixtures/claude-code</a>.</p>
+    <p>Sanitized values: <code>&lt;worktree-a&gt;</code> and <code>&lt;worktree-b&gt;</code> are the session's worktree, <code>&lt;home&gt;</code> the home folder, <code>&lt;project-a&gt;</code> Claude Code's transcript folder name, <code>&lt;session-a&gt;</code> the session id, <code>toolu_&lt;id&gt;</code> a tool use id. Everything else, including the backslashes in Windows paths, is as captured. Statements about documented behavior refer to the official <a href="https://code.claude.com/docs/en/hooks">hooks reference</a>, re-checked in December 2026. Hook APIs change often: check your version with <code>claude --version</code>.</p>
+  </div>
+
+  <nav class="toc" aria-labelledby="toc-title">
+    <h2 id="toc-title">On this page</h2>
+    <ol>
+      <li><a href="#configure">Configuring the five hooks</a></li>
+      <li><a href="#common-fields">Fields in every payload</a></li>
+      <li><a href="#sessionstart">SessionStart</a></li>
+      <li><a href="#userpromptsubmit">UserPromptSubmit</a></li>
+      <li><a href="#pretooluse">PreToolUse (Edit, Write)</a></li>
+      <li><a href="#posttooluse">PostToolUse (Edit, Write, Read)</a></li>
+      <li><a href="#task-tools">TaskCreate and TaskUpdate</a></li>
+      <li><a href="#sessionend">SessionEnd</a></li>
+      <li><a href="#additional-context">Returning additionalContext</a></li>
+      <li><a href="#when-model-sees-it">When the model sees your context</a></li>
+      <li><a href="#exit-codes-timeouts">Exit codes, timeouts, size cap</a></li>
+      <li><a href="#windows">Hooks on Windows</a></li>
+      <li><a href="#fail-open">A fail-open hook template</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="configure">Configuring the five hooks</h2>
+  <p>Hooks live under a <code>hooks</code> key in any Claude Code settings file: <code>~/.claude/settings.json</code> (user), <code>.claude/settings.json</code> (project, committed), <code>.claude/settings.local.json</code> (project, not committed), managed policy, or a plugin's <code>hooks/hooks.json</code>. They are merged. This is the shape Concurext installs, and the one the payloads below came from. <code>timeout</code> is in seconds.</p>
+  <span class="file">.claude/settings.local.json</span>
+<pre tabindex="0"><code>{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "node /path/to/hook.mjs", "timeout": 5 }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "node /path/to/hook.mjs", "timeout": 5 }] }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [{ "type": "command", "command": "node /path/to/hook.mjs", "timeout": 5 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|Read|TaskCreate|TaskUpdate",
+        "hooks": [{ "type": "command", "command": "node /path/to/hook.mjs", "timeout": 5 }]
+      }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "node /path/to/hook.mjs", "timeout": 2 }] }
+    ]
+  }
+}</code></pre>
+  <p>Matcher rules from the reference: <code>"*"</code>, an empty string or no matcher matches every tool. A string of letters, digits, <code>_</code>, <code>-</code>, spaces, commas and <code>|</code> is an exact name or a list (<code>Edit|Write</code>). Anything else is an unanchored JavaScript regex, so <code>Edit.*</code> also matches <code>NotebookEdit</code>; write <code>^Edit$</code> when you mean one tool. <code>UserPromptSubmit</code> has no matcher support and always fires.</p>
+  <p>Claude Code reads hook configuration when a session starts. After you change it, start a new session.</p>
+
+  <h2 id="common-fields">Fields in every payload</h2>
+  <p>Every payload arrives as one JSON object on stdin. These are the fields seen in the 2.1.291 captures, and on which events they appeared.</p>
+  <div class="table-wrap" tabindex="0">
+    <table class="stack">
+      <thead><tr><th scope="col">Field</th><th scope="col">Events (as captured)</th><th scope="col">Meaning</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><code>session_id</code></th><td data-label="Events (as captured)">all</td><td data-label="Meaning">The session. Stable across every hook call of one session, so it is the key for any per-session state.</td></tr>
+        <tr><th scope="row"><code>transcript_path</code></th><td data-label="Events (as captured)">all</td><td data-label="Meaning">The session's JSONL transcript under <code>~/.claude/projects/</code>.</td></tr>
+        <tr><th scope="row"><code>cwd</code></th><td data-label="Events (as captured)">all</td><td data-label="Meaning">The session's working directory. There is no worktree or repo field: run <code>git rev-parse --show-toplevel</code> and <code>--git-common-dir</code> on <code>cwd</code> to find the worktree and the repository it belongs to, and cache the answer per <code>cwd</code>.</td></tr>
+        <tr><th scope="row"><code>hook_event_name</code></th><td data-label="Events (as captured)">all</td><td data-label="Meaning">Which event fired. One command can serve every event and branch on this.</td></tr>
+        <tr><th scope="row"><code>prompt_id</code></th><td data-label="Events (as captured)">UserPromptSubmit, PreToolUse, PostToolUse, SessionEnd</td><td data-label="Meaning">A UUID per user prompt. Tool calls made while answering a prompt carry that prompt's id. Not present on <code>SessionStart</code>.</td></tr>
+        <tr><th scope="row"><code>permission_mode</code></th><td data-label="Events (as captured)">UserPromptSubmit, PreToolUse, PostToolUse</td><td data-label="Meaning">The session's permission mode, for example <code>acceptEdits</code>.</td></tr>
+        <tr><th scope="row"><code>effort</code></th><td data-label="Events (as captured)">PreToolUse, PostToolUse</td><td data-label="Meaning">An object such as <code>{ "level": "medium" }</code>.</td></tr>
+        <tr><th scope="row"><code>tool_name</code>, <code>tool_input</code>, <code>tool_use_id</code></th><td data-label="Events (as captured)">PreToolUse, PostToolUse</td><td data-label="Meaning">The tool, its arguments as the model sent them, and an id that pairs a <code>PreToolUse</code> call with its <code>PostToolUse</code>.</td></tr>
+        <tr><th scope="row"><code>tool_response</code>, <code>duration_ms</code></th><td data-label="Events (as captured)">PostToolUse</td><td data-label="Meaning">What the tool returned, and how long it took.</td></tr>
+        <tr><th scope="row"><code>source</code></th><td data-label="Events (as captured)">SessionStart</td><td data-label="Meaning">Why the session started.</td></tr>
+        <tr><th scope="row"><code>prompt</code></th><td data-label="Events (as captured)">UserPromptSubmit</td><td data-label="Meaning">The prompt text.</td></tr>
+        <tr><th scope="row"><code>reason</code></th><td data-label="Events (as captured)">SessionEnd</td><td data-label="Meaning">Why the session ended.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Inside a subagent the reference adds <code>agent_id</code> and <code>agent_type</code>. The current reference also lists <code>scratchpad_dir</code> among the common fields; the 2.1.291 captures here do not contain it. Treat every field as optional and ignore fields you do not know, because new ones appear between versions.</p>
+
+  <h2 id="sessionstart">SessionStart</h2>
+  <p>Fires once when a session starts. The 2.1.291 payload from a headless (<code>-p</code>) run is the smallest of all: no <code>prompt_id</code>, no <code>permission_mode</code>, and no <code>model</code>, which the reference describes as optional.</p>
+  <span class="file">SessionStart.json</span>
+<pre tabindex="0"><code>{
+  "session_id": "&lt;session-a&gt;",
+  "transcript_path": "&lt;home&gt;\\.claude\\projects\\&lt;project-a&gt;\\&lt;session-a&gt;.jsonl",
+  "cwd": "&lt;worktree-a&gt;",
+  "hook_event_name": "SessionStart",
+  "source": "startup"
+}</code></pre>
+  <p><code>source</code> is one of <code>startup</code>, <code>resume</code>, <code>clear</code>, <code>compact</code> or <code>fork</code>. Use it as the matcher for <code>SessionStart</code> if you only want fresh sessions. This is the place for anything the model should know before it starts: on <code>SessionStart</code>, plain stdout is added to the model's context as well as <code>additionalContext</code>.</p>
+
+  <h2 id="userpromptsubmit">UserPromptSubmit</h2>
+  <p>Fires on every prompt, before the model sees it. It has no matcher and its default timeout is shorter than other command hooks (30 seconds, not 600).</p>
+  <span class="file">UserPromptSubmit.json</span>
+<pre tabindex="0"><code>{
+  "session_id": "&lt;session-a&gt;",
+  "transcript_path": "&lt;home&gt;\\.claude\\projects\\&lt;project-a&gt;\\&lt;session-a&gt;.jsonl",
+  "cwd": "&lt;worktree-a&gt;",
+  "prompt_id": "8ba917f1-badc-4efe-aa47-c5bf22a9c035",
+  "permission_mode": "acceptEdits",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Change user ids from numbers to UUID strings across the codebase (getUser and callers). Plan your work as a task list first."
+}</code></pre>
+  <p>The <code>prompt_id</code> here is the same one every following tool hook carries until the next prompt. Like <code>SessionStart</code>, plain stdout from this hook is added to context, and it is the natural turn boundary for anything that can wait until the user speaks again.</p>
+
+  <h2 id="pretooluse">PreToolUse (Edit, Write)</h2>
+  <p>Fires before a tool runs. The payload has the tool's arguments but no <code>tool_response</code> and no <code>duration_ms</code>.</p>
+  <span class="file">PreToolUse-Edit.json</span>
+<pre tabindex="0"><code>{
+  "session_id": "&lt;session-a&gt;",
+  "transcript_path": "&lt;home&gt;\\.claude\\projects\\&lt;project-a&gt;\\&lt;session-a&gt;.jsonl",
+  "cwd": "&lt;worktree-a&gt;",
+  "prompt_id": "8ba917f1-badc-4efe-aa47-c5bf22a9c035",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Edit",
+  "tool_input": {
+    "file_path": "&lt;worktree-a&gt;\\src\\users.ts",
+    "old_string": "  id: number;",
+    "new_string": "  id: string;",
+    "replace_all": false
+  },
+  "tool_use_id": "toolu_&lt;id&gt;"
+}</code></pre>
+  <span class="file">PreToolUse-Write.json</span>
+<pre tabindex="0"><code>{
+  "session_id": "&lt;session-b&gt;",
+  "transcript_path": "&lt;home&gt;\\.claude\\projects\\&lt;project-b&gt;\\&lt;session-b&gt;.jsonl",
+  "cwd": "&lt;worktree-b&gt;",
+  "prompt_id": "43ad1afc-2634-41d5-a129-112dafa99278",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Write",
+  "tool_input": {
+    "file_path": "&lt;worktree-b&gt;\\src\\display.ts",
+    "content": "import { getUser } from \"./users\";\n\nexport function getUserDisplayName(id: number): string {\n  const user = getUser(id);\n  return user ? `${user.name} (${user.email})` : \"Unknown user\";\n}\n"
+  },
+  "tool_use_id": "toolu_&lt;id&gt;"
+}</code></pre>
+  <p>Tool input shapes, as documented and as captured:</p>
+  <ul>
+    <li><code>Edit</code>: <code>file_path</code>, <code>old_string</code>, <code>new_string</code>, <code>replace_all</code>.</li>
+    <li><code>Write</code>: <code>file_path</code>, <code>content</code> (the whole file).</li>
+    <li><code>Read</code>: <code>file_path</code>, plus optional <code>offset</code> and <code>limit</code>. The captured <code>Read</code> below has only <code>file_path</code>.</li>
+  </ul>
+  <p><code>file_path</code> is absolute, and on Windows it uses backslashes and a drive letter. Normalize it before comparing with paths from git, which uses forward slashes.</p>
+  <p>A <code>PreToolUse</code> hook can also return a <code>permissionDecision</code> (<code>allow</code>, <code>deny</code>, <code>ask</code> or <code>defer</code>) and an <code>updatedInput</code> that rewrites the tool's arguments. Both change what the agent does, so use them only on purpose.</p>
+
+  <h2 id="posttooluse">PostToolUse (Edit, Write, Read)</h2>
+  <p>Fires after a tool ran. Same fields as <code>PreToolUse</code>, plus <code>tool_response</code> and <code>duration_ms</code>. The response shape differs per tool.</p>
+  <h3 id="posttooluse-edit">Edit</h3>
+  <p>The response repeats the edit in camelCase (<code>filePath</code>, <code>oldString</code>, <code>newString</code>), and adds the whole file as it was before the edit (<code>originalFile</code>) and a <code>structuredPatch</code> in unified diff hunks. That is enough to reconstruct the file after the edit without reading it from disk.</p>
+  <span class="file">PostToolUse-Edit.json</span>
+<pre tabindex="0"><code>{
+  "session_id": "&lt;session-a&gt;",
+  "transcript_path": "&lt;home&gt;\\.claude\\projects\\&lt;project-a&gt;\\&lt;session-a&gt;.jsonl",
+  "cwd": "&lt;worktree-a&gt;",
+  "prompt_id": "8ba917f1-badc-4efe-aa47-c5bf22a9c035",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Edit",
+  "tool_input": {
+    "file_path": "&lt;worktree-a&gt;\\src\\users.ts",
+    "old_string": "  id: number;",
+    "new_string": "  id: string;",
+    "replace_all": false
+  },
+  "tool_response": {
+    "filePath": "&lt;worktree-a&gt;\\src\\users.ts",
+    "oldString": "  id: number;",
+    "newString": "  id: string;",
+    "originalFile": "export interface User {\n  id: number;\n  name: string;\n  email: string;\n}\n\nconst users: User[] = [\n  { id: 1, name: \"Ada Lovelace\", email: \"ada@example.com\" },\n  { id: 2, name: \"Alan Turing\", email: \"alan@example.com\" },\n];\n\nexport function getUser(id: number): User | undefined {\n  return users.find((user) =&gt; user.id === id);\n}\n\nexport function listUsers(): User[] {\n  return users;\n}\n",
+    "structuredPatch": [
+      {
+        "oldStart": 1,
+        "oldLines": 5,
+        "newStart": 1,
+        "newLines": 5,
+        "lines": [
+          " export interface User {",
+          "-  id: number;",
+          "+  id: string;",
+          "   name: string;",
+          "   email: string;",
+          " }"
+        ]
+      }
+    ],
+    "userModified": false,
+    "replaceAll": false
+  },
+  "tool_use_id": "toolu_&lt;id&gt;",
+  "duration_ms": 22
+}</code></pre>
+  <h3 id="posttooluse-write">Write</h3>
+  <p>For a new file, <code>type</code> is <code>create</code>, <code>originalFile</code> is <code>null</code> and <code>structuredPatch</code> is empty.</p>
+  <span class="file">PostToolUse-Write.json</span>
+<pre tabindex="0"><code>{
+  "session_id": "&lt;session-b&gt;",
+  "transcript_path": "&lt;home&gt;\\.claude\\projects\\&lt;project-b&gt;\\&lt;session-b&gt;.jsonl",
+  "cwd": "&lt;worktree-b&gt;",
+  "prompt_id": "43ad1afc-2634-41d5-a129-112dafa99278",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Write",
+  "tool_input": {
+    "file_path": "&lt;worktree-b&gt;\\src\\display.ts",
+    "content": "import { getUser } from \"./users\";\n\nexport function getUserDisplayName(id: number): string {\n  const user = getUser(id);\n  return user ? `${user.name} (${user.email})` : \"Unknown user\";\n}\n"
+  },
+  "tool_response": {
+    "type": "create",
+    "filePath": "&lt;worktree-b&gt;\\src\\display.ts",
+    "content": "import { getUser } from \"./users\";\n\nexport function getUserDisplayName(id: number): string {\n  const user = getUser(id);\n  return user ? `${user.name} (${user.email})` : \"Unknown user\";\n}\n",
+    "structuredPatch": [],
+    "originalFile": null,
+    "userModified": false
+  },
+  "tool_use_id": "toolu_&lt;id&gt;",
+  "duration_ms": 20
+}</code></pre>
+  <h3 id="posttooluse-read">Read</h3>
+  <p>The response nests the content under <code>file</code>, with line counts.</p>
+  <span class="file">PostToolUse-Read.json</span>
+<pre tabindex="0"><code>{
+  "session_id": "&lt;session-a&gt;",
+  "transcript_path": "&lt;home&gt;\\.claude\\projects\\&lt;project-a&gt;\\&lt;session-a&gt;.jsonl",
+  "cwd": "&lt;worktree-a&gt;",
+  "prompt_id": "8ba917f1-badc-4efe-aa47-c5bf22a9c035",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+    "file_path": "&lt;worktree-a&gt;\\src\\users.ts"
+  },
+  "tool_response": {
+    "type": "text",
+    "file": {
+      "filePath": "&lt;worktree-a&gt;\\src\\users.ts",
+      "content": "export interface User {\n  id: number;\n  name: string;\n  email: string;\n}\n\nconst users: User[] = [\n  { id: 1, name: \"Ada Lovelace\", email: \"ada@example.com\" },\n  { id: 2, name: \"Alan Turing\", email: \"alan@example.com\" },\n];\n\nexport function getUser(id: number): User | undefined {\n  return users.find((user) =&gt; user.id === id);\n}\n\nexport function listUsers(): User[] {\n  return users;\n}\n",
+      "numLines": 19,
+      "startLine": 1,
+      "totalLines": 19
+    }
+  },
+  "tool_use_id": "toolu_&lt;id&gt;",
+  "duration_ms": 21
+}</code></pre>
+
+  <h2 id="task-tools">TaskCreate and TaskUpdate (no TodoWrite, no MultiEdit)</h2>
+  <p>If you hook <code>TodoWrite</code> to learn what an agent is working on, it will not fire on current versions. In 2.1.291 headless sessions, <code>TodoWrite</code> and <code>MultiEdit</code> were not offered at all, even when named in <code>--tools</code>. The model plans with <code>TaskCreate</code>, <code>TaskUpdate</code>, <code>TaskList</code> and <code>TaskGet</code> instead, and edits with <code>Edit</code> and <code>Write</code>.</p>
+  <h3 id="taskcreate">TaskCreate</h3>
+  <p><code>tool_input</code> has <code>subject</code>, <code>description</code> and <code>activeForm</code>. The response returns the new task's id, a string numbered per session from <code>"1"</code>.</p>
+  <span class="file">PostToolUse-TaskCreate.json</span>
+<pre tabindex="0"><code>{
+  "session_id": "&lt;session-a&gt;",
+  "transcript_path": "&lt;home&gt;\\.claude\\projects\\&lt;project-a&gt;\\&lt;session-a&gt;.jsonl",
+  "cwd": "&lt;worktree-a&gt;",
+  "prompt_id": "8ba917f1-badc-4efe-aa47-c5bf22a9c035",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "TaskCreate",
+  "tool_input": {
+    "subject": "Switch user ids to UUID strings",
+    "description": "Change User.id and getUser(id) from number to string, then update every caller.",
+    "activeForm": "Switching user ids to UUID strings"
+  },
+  "tool_response": {
+    "task": {
+      "id": "1",
+      "subject": "Switch user ids to UUID strings"
+    }
+  },
+  "tool_use_id": "toolu_&lt;id&gt;",
+  "duration_ms": 28
+}</code></pre>
+  <h3 id="taskupdate">TaskUpdate</h3>
+  <p><code>tool_input</code> has <code>taskId</code> plus only the fields that change. <code>status</code> is one of <code>pending</code>, <code>in_progress</code>, <code>completed</code> or <code>deleted</code>. The response lists <code>updatedFields</code> and, for a status change, <code>statusChange</code> with <code>from</code> and <code>to</code>.</p>
+  <span class="file">PostToolUse-TaskUpdate-in_progress.json</span>
+<pre tabindex="0"><code>{
+  "session_id": "&lt;session-a&gt;",
+  "transcript_path": "&lt;home&gt;\\.claude\\projects\\&lt;project-a&gt;\\&lt;session-a&gt;.jsonl",
+  "cwd": "&lt;worktree-a&gt;",
+  "prompt_id": "8ba917f1-badc-4efe-aa47-c5bf22a9c035",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "TaskUpdate",
+  "tool_input": {
+    "taskId": "1",
+    "status": "in_progress"
+  },
+  "tool_response": {
+    "success": true,
+    "taskId": "1",
+    "updatedFields": ["status"],
+    "statusChange": {
+      "from": "pending",
+      "to": "in_progress"
+    }
+  },
+  "tool_use_id": "toolu_&lt;id&gt;",
+  "duration_ms": 9
+}</code></pre>
+  <span class="file">PostToolUse-TaskUpdate-completed.json</span>
+<pre tabindex="0"><code>{
+  "session_id": "&lt;session-b&gt;",
+  "transcript_path": "&lt;home&gt;\\.claude\\projects\\&lt;project-b&gt;\\&lt;session-b&gt;.jsonl",
+  "cwd": "&lt;worktree-b&gt;",
+  "prompt_id": "43ad1afc-2634-41d5-a129-112dafa99278",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "TaskUpdate",
+  "tool_input": {
+    "taskId": "1",
+    "status": "completed"
+  },
+  "tool_response": {
+    "success": true,
+    "taskId": "1",
+    "updatedFields": ["status"],
+    "statusChange": {
+      "from": "in_progress",
+      "to": "completed"
+    }
+  },
+  "tool_use_id": "toolu_&lt;id&gt;",
+  "duration_ms": 10
+}</code></pre>
+  <p><code>TaskUpdate</code> names the task only by id. To know which task went <code>in_progress</code>, remember the subjects from each session's <code>TaskCreate</code> responses, keyed by <code>session_id</code> and task id.</p>
+
+  <h2 id="sessionend">SessionEnd</h2>
+  <p>Fires when the session ends. In the captured run the reason was <code>other</code>; the reference's matcher values for this event are <code>clear</code>, <code>resume</code>, <code>logout</code>, <code>prompt_input_exit</code> and <code>other</code>.</p>
+  <span class="file">SessionEnd.json</span>
+<pre tabindex="0"><code>{
+  "session_id": "&lt;session-b&gt;",
+  "transcript_path": "&lt;home&gt;\\.claude\\projects\\&lt;project-b&gt;\\&lt;session-b&gt;.jsonl",
+  "cwd": "&lt;worktree-b&gt;",
+  "prompt_id": "43ad1afc-2634-41d5-a129-112dafa99278",
+  "hook_event_name": "SessionEnd",
+  "reason": "other"
+}</code></pre>
+  <p>All <code>SessionEnd</code> hooks share a budget of about 1.5 seconds. Do the minimum here: send one fire-and-forget request or write one file, and do not wait for anything slow. Anything that must survive a missed <code>SessionEnd</code> (a crash, a killed terminal) needs its own expiry.</p>
+
+  <h2 id="additional-context">Returning additionalContext</h2>
+  <p>To put text in front of the model, exit 0 and print exactly one JSON object to stdout, with <code>additionalContext</code> nested inside <code>hookSpecificOutput</code> next to the event name:</p>
+<pre tabindex="0"><code>{
+  "hookSpecificOutput": {
+    "hookEventName": "PostToolUse",
+    "additionalContext": "src/users.ts: getUser now takes a string id."
+  }
+}</code></pre>
+  <div class="note warn">
+    <p><strong>The nesting matters.</strong> A top-level <code>additionalContext</code>, outside <code>hookSpecificOutput</code>, is silently ignored. Nothing errors; the model simply never sees it. <code>hookEventName</code> must name the event that is running.</p>
+  </div>
+  <p>Other rules worth knowing:</p>
+  <ul>
+    <li><strong>Which events take it.</strong> The reference lists <code>SessionStart</code>, <code>SubagentStart</code>, <code>UserPromptSubmit</code>, <code>UserPromptExpansion</code>, <code>PreToolUse</code>, <code>PostToolUse</code>, <code>PostToolUseFailure</code>, <code>PostToolBatch</code>, <code>Stop</code>, <code>SubagentStop</code> and <code>PostModelSwitch</code>. <code>SessionEnd</code> is not among them.</li>
+    <li><strong>Plain stdout</strong> on exit 0 is added to context only for <code>SessionStart</code>, <code>UserPromptSubmit</code>, <code>UserPromptExpansion</code> and <code>PostModelSwitch</code>. For other events it goes to the debug log. Using <code>additionalContext</code> everywhere gives you one code path.</li>
+    <li><strong>Only the JSON.</strong> Stdout counts as JSON only if it is one object with nothing but whitespace around it. A line your shell profile echoes at startup is enough to turn it into plain text.</li>
+    <li><strong>Printing nothing is fine.</strong> In 2.1.291, a hook that prints nothing leaves a harmless debug-log line, <code>Hook output does not start with {, treating as plain text</code>.</li>
+    <li><strong>It arrives as a system reminder</strong>, not as a user message. In the transcript it is recorded as a <code>hook_additional_context</code> attachment, and hooks that printed something get a <code>hook_success</code> attachment with a <code>durationMs</code>, which is a convenient way to measure your hook's real cost.</li>
+  </ul>
+  <p>For <code>PreToolUse</code>, the same object can carry a decision:</p>
+<pre tabindex="0"><code>{
+  "hookSpecificOutput": {
+    "hookEventName": "PreToolUse",
+    "permissionDecision": "ask",
+    "permissionDecisionReason": "Another session is editing this function.",
+    "additionalContext": "..."
+  }
+}</code></pre>
+
+  <h2 id="when-model-sees-it">When the model sees your context</h2>
+  <p>This one is easy to get wrong. Verified in a live headless 2.1.291 session: <code>PreToolUse</code> <code>additionalContext</code> without a <code>permissionDecision</code> is honored and reaches the model, but it is attached <strong>after the tool's result</strong>, in the same message as any <code>PostToolUse</code> context for that call. So a "before you edit" note returned from <code>PreToolUse</code> is read once the edit has already been applied.</p>
+  <ul>
+    <li>Use <code>PreToolUse</code> context for awareness, not prevention.</li>
+    <li>If the model must reconsider before the tool runs, return a <code>permissionDecision</code> of <code>ask</code> or <code>deny</code> with a reason. That changes the agent's behavior, so make it opt-in.</li>
+    <li>Context returned from <code>PostToolUse</code> is read right after the tool result, before the model's next step. That is the earliest reliable point to react to an edit.</li>
+  </ul>
+
+  <h2 id="exit-codes-timeouts">Exit codes, timeouts and the size cap</h2>
+  <div class="table-wrap" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">Topic</th><th scope="col">Behavior (hooks reference)</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Exit 0</th><td>Success. Stdout is parsed as JSON if it is a single object; otherwise treated as plain text (see above).</td></tr>
+        <tr><th scope="row">Exit 2</th><td>Blocking error, with stderr as the reason. On <code>PreToolUse</code> it blocks the tool call, on <code>UserPromptSubmit</code> the prompt. On <code>PostToolUse</code> the tool already ran, and stderr is shown to Claude.</td></tr>
+        <tr><th scope="row">Default timeout</th><td>600 seconds for command hooks. 30 seconds for <code>UserPromptSubmit</code>. <code>SessionEnd</code> hooks share about 1.5 seconds. Set <code>timeout</code> (seconds) per hook.</td></tr>
+        <tr><th scope="row">Size cap</th><td><code>additionalContext</code> and plain stdout are capped at 10,000 characters each. Larger output is saved to a file in the session directory, and the model gets the path and a preview of the first 2,000 characters.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>The default timeouts are generous on purpose, which means a slow hook will happily stall every tool call. Enforce your own, much shorter budget inside the hook.</p>
+
+  <h2 id="windows">Hooks on Windows</h2>
+  <ul>
+    <li><strong>Shell.</strong> Command hooks run through Git Bash by default, or PowerShell when Git Bash is not installed. A hook's <code>shell</code> field picks one explicitly. Confirmed in 2.1.291: project hooks from <code>.claude/settings.local.json</code> ran through Git Bash.</li>
+    <li><strong>Quoting.</strong> Quote paths in <code>command</code> with double quotes; Windows home folders often contain spaces.</li>
+    <li><strong>Paths in payloads.</strong> <code>cwd</code>, <code>transcript_path</code> and every <code>file_path</code> arrive with backslashes, as in the payloads above.</li>
+    <li><strong>Startup cost.</strong> On one Windows 11 machine, Git Bash startup was about 45 ms and Node startup about 90 ms per hook call, before your hook does any work. Every <code>PreToolUse</code> and <code>PostToolUse</code> hook adds that to each matching tool call, so keep matchers narrow.</li>
+    <li><strong>Profile noise.</strong> Under Git Bash, output from a shell profile can reach stdout ahead of your JSON and break parsing.</li>
+  </ul>
+
+  <h2 id="fail-open">A fail-open hook template</h2>
+  <p>A hook runs on every matching tool call of every session. When it breaks, it should cost the agent nothing. The rules Concurext follows:</p>
+  <ol>
+    <li>Always exit 0. Never exit 2 unless blocking is the point of the hook.</li>
+    <li>On any error, print nothing. Never print a stack trace to stdout.</li>
+    <li>Enforce your own time budget (Concurext uses 300 ms) and exit quietly when it runs out.</li>
+    <li>Keep the hook process light: parse, forward, print. Put slow work in a long-lived process.</li>
+    <li>Treat every field as optional, and match tool names exactly.</li>
+  </ol>
+  <span class="file">hook.mjs</span>
+<pre tabindex="0"><code>// Adds one line of context after Edit and Write. Fails open: on any problem it prints nothing.
+const BUDGET_MS = 300;
+// unref(): the guard ends a stuck hook, but does not keep a finished one alive.
+setTimeout(() =&gt; process.exit(0), BUDGET_MS).unref();
+
+let raw = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) =&gt; {
+  raw += chunk;
+});
+process.stdin.on("end", () =&gt; {
+  try {
+    const input = JSON.parse(raw);
+    if (input.hook_event_name !== "PostToolUse") return;
+    if (input.tool_name !== "Edit" &amp;&amp; input.tool_name !== "Write") return;
+    const file = input.tool_input?.file_path;
+    if (typeof file !== "string") return;
+    const output = {
+      hookSpecificOutput: {
+        hookEventName: "PostToolUse",
+        additionalContext: `Reminder: run the typecheck after editing ${file}.`,
+      },
+    };
+    process.stdout.write(JSON.stringify(output));
+  } catch {
+    // Print nothing. The agent carries on.
+  }
+});</code></pre>
+  <p>Register it for <code>PostToolUse</code> with matcher <code>Edit|Write</code> and a <code>timeout</code> of a few seconds as a backstop. The <code>timeout</code> in settings is Claude Code's limit; the budget inside the hook is yours, and it should be much shorter.</p>
+
+  <h2 id="related">Related guides</h2>
+  <ul class="cards">
+    <li><h3><a href="parallel-claude-code-worktrees.html">Running parallel Claude Code sessions with git worktrees</a></h3><p>Setup, <code>claude --worktree</code>, ports and env files, dependencies, rebasing and merge order.</p></li>
+    <li><h3><a href="why-parallel-agents-break-merges.html">Why parallel AI coding agents break your merge</a></h3><p>Two green branches, one failed typecheck, and a fair comparison of ways to catch it.</p></li>
+  </ul>
+
+  <section class="try" aria-labelledby="try-title">
+    <h2 id="try-title">Try Concurext</h2>
+    <p>Concurext is built on exactly these five hooks. It tells parallel Claude Code sessions in separate worktrees when one session's contract change, rename or deletion intersects code another session edited or imports. Local, MIT licensed, nothing hosted. Verified end to end with the real Claude Code CLI driving a scripted model; runs with a real model are not published yet.</p>
+<pre tabindex="0"><code>npm install -g https://github.com/EricFinland/concurext/releases/latest/download/concurext.tgz</code></pre>
+    <p>Then run <code>concurext init</code> in each worktree. See the <a href="../">collision simulator</a> or the <a href="https://github.com/EricFinland/concurext">README on GitHub</a>.</p>
+  </section>
+</article>
+</main>
+
+<footer class="foot wrap">
+  <ul>
+    <li><a href="../">Simulator</a></li>
+    <li><a href="./">Guides</a></li>
+    <li><a href="https://github.com/EricFinland/concurext">GitHub</a></li>
+    <li><a href="https://github.com/EricFinland/concurext/blob/main/LICENSE">MIT license</a></li>
+  </ul>
+  <p>No cookies, no trackers, no external requests.</p>
+</footer>
+</body>
+</html>

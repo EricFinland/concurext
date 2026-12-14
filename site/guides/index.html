@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Guides: parallel Claude Code sessions, hooks, merges</title>
+<meta name="description" content="Practical guides for running parallel Claude Code sessions in git worktrees, writing Claude Code hooks, and catching merge breaks between agents.">
+<link rel="canonical" href="https://ericfinland.github.io/concurext/guides/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Cpath d='M6 10h12M6 22h12' stroke-width='3.5' stroke-linecap='round' stroke='%2358a6ff'/%3E%3Cpath d='M6 22h12' stroke-width='3.5' stroke-linecap='round' stroke='%23e3b341'/%3E%3Ccircle cx='19' cy='10' r='3.5' fill='%2358a6ff'/%3E%3Ccircle cx='19' cy='22' r='3.5' fill='%23e3b341'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="guide.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Concurext">
+<meta property="og:url" content="https://ericfinland.github.io/concurext/guides/">
+<meta property="og:title" content="Guides: parallel Claude Code sessions, hooks, merges">
+<meta property="og:description" content="Practical guides for running parallel Claude Code sessions in git worktrees, writing Claude Code hooks, and catching merge breaks between agents.">
+<meta property="og:image" content="https://ericfinland.github.io/concurext/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Concurext: two green branches, one broken merge.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Guides: parallel Claude Code sessions, hooks, merges">
+<meta name="twitter:description" content="Practical guides for running parallel Claude Code sessions in git worktrees, writing Claude Code hooks, and catching merge breaks between agents.">
+<meta name="twitter:image" content="https://ericfinland.github.io/concurext/og.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  "name": "Concurext guides",
+  "description": "Practical guides for running parallel Claude Code sessions in git worktrees, writing Claude Code hooks, and catching merge breaks between agents.",
+  "url": "https://ericfinland.github.io/concurext/guides/",
+  "dateModified": "2026-12-14",
+  "inLanguage": "en",
+  "author": { "@type": "Person", "name": "Eric Catalano", "url": "https://github.com/EricFinland" },
+  "hasPart": [
+    { "@type": "TechArticle", "headline": "Running parallel Claude Code sessions with git worktrees", "url": "https://ericfinland.github.io/concurext/guides/parallel-claude-code-worktrees.html" },
+    { "@type": "TechArticle", "headline": "Claude Code hook payloads: real examples", "url": "https://ericfinland.github.io/concurext/guides/claude-code-hooks-payloads.html" },
+    { "@type": "TechArticle", "headline": "Why parallel AI coding agents break your merge, and how to catch it", "url": "https://ericfinland.github.io/concurext/guides/why-parallel-agents-break-merges.html" }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top wrap">
+  <a class="brand" href="../">
+    <svg class="mark" viewBox="0 0 44 30" aria-hidden="true"><path d="M2 6H22" class="m-a"/><path d="M2 24H22" class="m-b"/><path d="M22 6C34 6 34 24 22 24" class="m-link"/><circle cx="22" cy="6" r="4" class="d-a"/><circle cx="22" cy="24" r="4" class="d-b"/></svg>
+    <span>concurext</span>
+  </a>
+  <nav aria-label="Site">
+    <ul>
+      <li><a href="../">Simulator</a></li>
+      <li><a href="./" aria-current="page">Guides</a></li>
+      <li><a href="https://github.com/EricFinland/concurext">GitHub</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+<div class="doc">
+  <p class="kicker">Guides</p>
+  <h1>Parallel Claude Code sessions, hooks and merges</h1>
+  <p class="lede">Practical guides for running Claude Code sessions side by side. Each one stands on its own and is useful whether or not you ever install Concurext.</p>
+
+  <ul class="cards">
+    <li>
+      <h2><a href="parallel-claude-code-worktrees.html">Running parallel Claude Code sessions with git worktrees</a></h2>
+      <p>Creating worktrees by hand or with <code>claude --worktree</code>, naming, ports and env files per worktree, dependency installs, keeping branches fresh, merge order, and what still breaks.</p>
+    </li>
+    <li>
+      <h2><a href="claude-code-hooks-payloads.html">Claude Code hook payloads: real examples</a></h2>
+      <p>The exact stdin JSON for <code>SessionStart</code>, <code>UserPromptSubmit</code>, <code>PreToolUse</code>, <code>PostToolUse</code> and <code>SessionEnd</code>, captured from Claude Code 2.1.291, and how to return <code>additionalContext</code> so the model actually sees it.</p>
+    </li>
+    <li>
+      <h2><a href="why-parallel-agents-break-merges.html">Why parallel AI coding agents break your merge, and how to catch it</a></h2>
+      <p>Two green branches, a clean merge and a failed typecheck, with the real compiler output, then a fair comparison of six ways to catch it and what each one costs.</p>
+    </li>
+  </ul>
+
+  <section class="try" aria-labelledby="try-title">
+    <h2 id="try-title">Try Concurext</h2>
+    <p>A local daemon plus Claude Code hooks that tells parallel sessions in separate worktrees when one session's contract change intersects another's work. MIT licensed, nothing hosted.</p>
+<pre tabindex="0"><code>npm install -g https://github.com/EricFinland/concurext/releases/latest/download/concurext.tgz</code></pre>
+    <p>See it in the <a href="../">collision simulator</a> or on <a href="https://github.com/EricFinland/concurext">GitHub</a>.</p>
+  </section>
+</div>
+</main>
+
+<footer class="foot wrap">
+  <ul>
+    <li><a href="../">Simulator</a></li>
+    <li><a href="./">Guides</a></li>
+    <li><a href="https://github.com/EricFinland/concurext">GitHub</a></li>
+    <li><a href="https://github.com/EricFinland/concurext/blob/main/LICENSE">MIT license</a></li>
+  </ul>
+  <p>No cookies, no trackers, no external requests.</p>
+</footer>
+</body>
+</html>

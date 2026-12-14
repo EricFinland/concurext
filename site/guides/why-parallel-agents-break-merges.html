@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Why parallel AI coding agents break your merge</title>
+<meta name="description" content="Two agents, two green branches, one failed typecheck after a clean merge. Why semantic conflicts happen in parallel worktrees, and ways to catch them.">
+<link rel="canonical" href="https://ericfinland.github.io/concurext/guides/why-parallel-agents-break-merges.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1117'/%3E%3Cpath d='M6 10h12M6 22h12' stroke-width='3.5' stroke-linecap='round' stroke='%2358a6ff'/%3E%3Cpath d='M6 22h12' stroke-width='3.5' stroke-linecap='round' stroke='%23e3b341'/%3E%3Ccircle cx='19' cy='10' r='3.5' fill='%2358a6ff'/%3E%3Ccircle cx='19' cy='22' r='3.5' fill='%23e3b341'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="guide.css">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Concurext">
+<meta property="og:url" content="https://ericfinland.github.io/concurext/guides/why-parallel-agents-break-merges.html">
+<meta property="og:title" content="Why parallel AI coding agents break your merge, and how to catch it">
+<meta property="og:description" content="Both branches green, the merge clean, the typecheck red. A concrete example, and a fair comparison of six ways to catch it.">
+<meta property="og:image" content="https://ericfinland.github.io/concurext/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Without Concurext the merge of two green branches fails to typecheck. With Concurext agent B gets a contract_change notice mid-task and the merge typechecks.">
+<meta property="article:modified_time" content="2026-12-14">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Why parallel AI coding agents break your merge, and how to catch it">
+<meta name="twitter:description" content="Both branches green, the merge clean, the typecheck red. A concrete example, and a fair comparison of six ways to catch it.">
+<meta name="twitter:image" content="https://ericfinland.github.io/concurext/og.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  "headline": "Why parallel AI coding agents break your merge, and how to catch it",
+  "description": "Two agents, two green branches, one failed typecheck after a clean merge. Why semantic conflicts happen in parallel worktrees, and ways to catch them.",
+  "url": "https://ericfinland.github.io/concurext/guides/why-parallel-agents-break-merges.html",
+  "mainEntityOfPage": "https://ericfinland.github.io/concurext/guides/why-parallel-agents-break-merges.html",
+  "image": "https://ericfinland.github.io/concurext/og.png",
+  "dateModified": "2026-12-14",
+  "inLanguage": "en",
+  "about": ["semantic merge conflicts", "parallel AI coding agents", "Claude Code", "git worktree", "merge queue"],
+  "author": { "@type": "Person", "name": "Eric Catalano", "url": "https://github.com/EricFinland" },
+  "publisher": { "@type": "Person", "name": "Eric Catalano", "url": "https://github.com/EricFinland" },
+  "isPartOf": { "@type": "WebSite", "name": "Concurext", "url": "https://ericfinland.github.io/concurext/" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top wrap">
+  <a class="brand" href="../">
+    <svg class="mark" viewBox="0 0 44 30" aria-hidden="true"><path d="M2 6H22" class="m-a"/><path d="M2 24H22" class="m-b"/><path d="M22 6C34 6 34 24 22 24" class="m-link"/><circle cx="22" cy="6" r="4" class="d-a"/><circle cx="22" cy="24" r="4" class="d-b"/></svg>
+    <span>concurext</span>
+  </a>
+  <nav aria-label="Site">
+    <ul>
+      <li><a href="../">Simulator</a></li>
+      <li><a href="./">Guides</a></li>
+      <li><a href="https://github.com/EricFinland/concurext">GitHub</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+<article class="doc">
+  <p class="crumbs"><a href="./">Guides</a> / Why merges break</p>
+  <p class="kicker">Explainer</p>
+  <h1>Why parallel AI coding agents break your merge, and how to catch it</h1>
+  <p class="lede">You run two coding agents in two git worktrees. Both finish, both branches pass their checks, the merge has no conflicts, and the merged code does not compile. Here is exactly how that happens, why git and per-branch CI cannot see it, and what each way of catching it costs.</p>
+  <p class="byline">Updated 2026-12-14</p>
+
+  <nav class="toc" aria-labelledby="toc-title">
+    <h2 id="toc-title">On this page</h2>
+    <ol>
+      <li><a href="#failure-mode">The failure mode</a></li>
+      <li><a href="#example">A concrete example</a></li>
+      <li><a href="#why-git-misses-it">Why git and CI miss it</a></li>
+      <li><a href="#why-agents">Why agents make it more likely</a></li>
+      <li><a href="#other-shapes">Other shapes of the same break</a></li>
+      <li><a href="#approaches">Ways to catch it, compared</a></li>
+      <li><a href="#combine">What to combine</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="failure-mode">The failure mode</h2>
+  <p>Agent A changes a contract: a function's signature, a type, an export. It updates every caller it can see. Meanwhile agent B, in another worktree, writes new code against the old contract, because the old contract is what its worktree contains. Each change is correct on its own branch. Together they are wrong.</p>
+  <p>This is a <strong>semantic merge conflict</strong>. Git reports conflicts when two branches edit the same lines. Here they edit different lines, often different files, so git merges cleanly and says nothing.</p>
+
+  <h2 id="example">A concrete example</h2>
+  <p>This is scenario S1 from Concurext's real-session harness: a small TypeScript app, two worktrees, two sessions. The sessions ran in the real Claude Code CLI (2.1.291), which executed every tool and recorded the transcripts; the agents' choices came from a scripted local model. The typecheck output below is real output from that run. You can step through the same run in the <a href="../">collision simulator</a>.</p>
+  <h3 id="example-start">The starting point</h3>
+  <span class="file">src/users.ts</span>
+<pre tabindex="0"><code>export interface User {
+  id: number;
+  name: string;
+  email: string;
+}
+
+const users: User[] = [
+  { id: 1, name: "Ada Lovelace", email: "ada@example.com" },
+  { id: 2, name: "Alan Turing", email: "alan@example.com" },
+];
+
+export function getUser(id: number): User | undefined {
+  return users.find((user) =&gt; user.id === id);
+}</code></pre>
+  <p><code>report.ts</code>, <code>admin.ts</code> and <code>main.ts</code> call <code>getUser</code>.</p>
+  <h3 id="example-a">Agent A changes the contract</h3>
+  <p>Prompt: change user ids from numbers to UUID strings across the codebase. A edits <code>src/users.ts</code> and then every existing caller, including <code>userReport</code> in <code>report.ts</code>, which now takes <code>string[]</code>:</p>
+  <span class="file">src/users.ts (branch a)</span>
+<pre tabindex="0"><code><span class="err">-   id: number;</span>
+<span class="ok">+   id: string;</span>
+<span class="err">- export function getUser(id: number): User | undefined {</span>
+<span class="ok">+ export function getUser(id: string): User | undefined {</span></code></pre>
+  <h3 id="example-b">Agent B writes a new caller</h3>
+  <p>Prompt: add <code>getUserDisplayName(id)</code> in a new file and use it from <code>report.ts</code>. B reads <code>src/users.ts</code> in its own worktree, where <code>getUser</code> still takes a number, and writes:</p>
+  <span class="file">src/display.ts (branch b)</span>
+<pre tabindex="0"><code>import { getUser } from "./users";
+
+export function getUserDisplayName(id: number): string {
+  const user = getUser(id);
+  return user ? `${user.name} (${user.email})` : "Unknown user";
+}</code></pre>
+  <p>Then B wires it into <code>userReport</code>, the same function A changed, but on a different line:</p>
+  <span class="file">src/report.ts (branch b)</span>
+<pre tabindex="0"><code><span class="ok">+ import { getUserDisplayName } from "./display";</span>
+  import { getUser, listUsers } from "./users";
+  ...
+<span class="err">-       return user ? user.id + ": " + user.name + " &lt;" + user.email + "&gt;" : id + ": missing";</span>
+<span class="ok">+       return user ? user.id + ": " + getUserDisplayName(user.id) : id + ": missing";</span></code></pre>
+  <h3 id="example-merge">Both green, merge clean, typecheck red</h3>
+  <div class="table-wrap" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">Check (<code>tsc --noEmit</code>)</th><th scope="col">Result</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Branch a on its own</th><td class="ok">0 errors</td></tr>
+        <tr><th scope="row">Branch b on its own</th><td class="ok">0 errors</td></tr>
+        <tr><th scope="row"><code>git merge</code> a + b</th><td class="ok">clean, no conflicts</td></tr>
+        <tr><th scope="row">Merged code</th><td class="err">2 errors</td></tr>
+      </tbody>
+    </table>
+  </div>
+<pre class="wrap-lines" tabindex="0"><code>$ tsc --noEmit
+src/display.ts(4,24): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.
+src/report.ts(8,57): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.</code></pre>
+  <p>The first error is B's new <code>getUser(id)</code> call, passing a number to A's new <code>getUser(id: string)</code>. The second is B's <code>getUserDisplayName(user.id)</code>, where <code>user.id</code> is now a string but B's helper still expects a number. Neither error exists on either branch. In a dynamically typed codebase the same mistake would not fail a typecheck at all; it would wait for a test, or for production.</p>
+
+  <h2 id="why-git-misses-it">Why git and CI miss it</h2>
+  <ul>
+    <li><strong>Git merges text.</strong> A conflict means overlapping edits to the same lines. A signature change in one file and a new call in another do not overlap.</li>
+    <li><strong>Per-branch CI tests each branch against the base it started from.</strong> Branch b's CI compiles b's code against the old <code>getUser</code>, which is correct for b. Nothing compiles b against a until they are merged.</li>
+    <li><strong>Each session only sees its own worktree.</strong> That is the point of worktrees: isolation on disk. It also means B has no way to know A's change exists unless something tells it.</li>
+  </ul>
+
+  <h2 id="why-agents">Why agents make it more likely</h2>
+  <p>People working in parallel hit the same problem. A few things make it more frequent with agents:</p>
+  <ul>
+    <li><strong>Speed and volume.</strong> Several sessions can change a lot of code in the time a person reviews one change, so more contracts move per hour, and more new code is written against them.</li>
+    <li><strong>A snapshot of the code.</strong> A session reads a file, then writes code against what it read. It does not re-read <code>users.ts</code> later in case someone else changed it, and in a separate worktree a re-read would not show the change anyway.</li>
+    <li><strong>No hallway.</strong> Two developers changing the same area tend to hear about it. Two sessions share nothing unless you connect them.</li>
+  </ul>
+
+  <h2 id="other-shapes">Other shapes of the same break</h2>
+  <ul>
+    <li>A renames an exported function; B adds an import of the old name.</li>
+    <li>A deletes a helper it thinks is unused; B starts using it.</li>
+    <li>A adds a required parameter or changes a return type; B calls the old shape.</li>
+    <li>A removes an enum member, a config key or a database column; B relies on it.</li>
+    <li>A changes behavior without changing the signature (returns <code>null</code> instead of throwing). A type checker cannot see this one; only tests can.</li>
+  </ul>
+
+  <h2 id="approaches">Ways to catch it, compared</h2>
+  <p>These are not mutually exclusive, and the first three need no tools beyond git and CI. The columns: <em>when</em> the break is caught relative to the work, <em>what</em> is caught, what it costs, and where it falls short.</p>
+  <div class="table-wrap wide" tabindex="0">
+    <table class="stack">
+      <caption>Approaches to semantic conflicts between parallel agents</caption>
+      <thead>
+        <tr><th scope="col">Approach</th><th scope="col">When</th><th scope="col">What it catches</th><th scope="col">Cost</th><th scope="col">Limits</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Serialize or partition the work</th>
+          <td data-label="When">Before it starts</td>
+          <td data-label="What it catches">Avoids overlap instead of detecting it: one agent per area, cross-cutting changes run alone and merge first</td>
+          <td data-label="Cost">Less parallelism; planning up front</td>
+          <td data-label="Limits">Depends on knowing in advance what each task will touch. Tasks drift.</td>
+        </tr>
+        <tr>
+          <th scope="row">Merge often, rebase often</th>
+          <td data-label="When">At each rebase</td>
+          <td data-label="What it catches">Conflicts with work that has already merged</td>
+          <td data-label="Cost">Discipline; small tasks; frequent reruns of checks</td>
+          <td data-label="Limits">Blind to work that is still in progress in another worktree, which is the S1 case.</td>
+        </tr>
+        <tr>
+          <th scope="row">CI on the merge result (merge queue, or require up-to-date branches)</th>
+          <td data-label="When">At merge time</td>
+          <td data-label="What it catches">Anything your typecheck and tests detect, on the code that will actually land</td>
+          <td data-label="Cost">CI time; queue latency</td>
+          <td data-label="Limits">Late: both sessions have finished and moved on, and someone has to go back and fix it. Misses what tests do not cover.</td>
+        </tr>
+        <tr>
+          <th scope="row">Claude Code <a href="https://code.claude.com/docs/en/cross-session-messaging">cross-session messaging</a></th>
+          <td data-label="When">When a session decides to send, or you ask it to</td>
+          <td data-label="What it catches">Whatever the sending model notices and judges relevant; also findings, status and decisions</td>
+          <td data-label="Cost">None to set up (on by default since 2.1.224, 2.1.234 on native Windows); tokens per message</td>
+          <td data-label="Limits">Depends on the sender noticing that another session is affected. Messages are free text from another model.</td>
+        </tr>
+        <tr>
+          <th scope="row">Claude Code <a href="https://code.claude.com/docs/en/agent-teams">agent teams</a></th>
+          <td data-label="When">During the work, through the lead, the shared task list and messages</td>
+          <td data-label="What it catches">Overlaps the lead plans around and that teammates report to each other</td>
+          <td data-label="Cost">Experimental flag; significantly more tokens than one session; work planned as one team</td>
+          <td data-label="Limits">Coordination is model-driven. One team per session. The docs warn that two teammates editing one file leads to overwrites.</td>
+        </tr>
+        <tr>
+          <th scope="row"><a href="https://github.com/EricFinland/concurext">Concurext</a></th>
+          <td data-label="When">At the session's next hook call after the peer's change is written</td>
+          <td data-label="What it catches">Changed signatures, renames and deletions of exported TypeScript, JavaScript and Python symbols that the session edited or imports; two sessions editing the same function</td>
+          <td data-label="Cost">Install and a local daemon; hook latency (on one Windows machine, about 370 ms median for hooks that inject a notice)</td>
+          <td data-label="Limits">Claude Code only, sessions in separate worktrees only. Cannot see behavior changes. Real-model runs not published yet, so whether agents act on notices is unmeasured.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <h3 id="approach-notes">Notes on the comparison</h3>
+  <ul>
+    <li><strong>CI on the merge result is the only one that checks the final code.</strong> Keep it whatever else you use. The others exist to move the discovery earlier, while the session that wrote the code still has it in context and can fix it cheaply.</li>
+    <li><strong>Cross-session messaging and Concurext differ in who decides.</strong> With messaging, the model decides when another session needs to know, and can say anything. Concurext decides mechanically: it compares exported signatures on every edit and sends a fixed-format notice only when the change intersects code the other session edited or imports, and nothing otherwise. Messaging covers far more kinds of information; Concurext covers one kind without relying on the sender noticing. They work side by side.</li>
+    <li><strong>Agent teams are a different way of working,</strong> with one lead planning and assigning work. Separate sessions in separate worktrees, started by you, are the case the other approaches target.</li>
+  </ul>
+  <h3 id="approach-s1">What the S1 run showed with Concurext</h3>
+  <p>In the same scenario with Concurext's hooks installed, B received a P0 <code>contract_change</code> notice from the <code>PostToolUse</code> hook on its write, 0.8 s after writing <code>display.ts</code>:</p>
+<pre class="wrap-lines" tabindex="0"><code>&lt;concurext-notice kind="contract_change" priority="P0" peer="claude-code:4b7a044b (worktree a)"&gt;
+symbol: src/users.ts#function:getUser
+change: signature
+before: function getUser(id: number): User | undefined
+after:  function getUser(id: string): User | undefined
+your_usage: src/display.ts:4 references getUser
+&lt;/concurext-notice&gt;</code></pre>
+  <p>B changed its helper to take a string, and the merge of both branches typechecked with 0 errors. Branch b on its own then had 2 errors, as expected, since it now coded against a contract only the merge contains. The caveat matters: the agent's fix was scripted (the scripted model rewrites the file once such a notice is in its context). The run shows that the notice arrives at the right moment with the right content; it does not show that a real model adapts. That measurement is still to be made.</p>
+
+  <h2 id="combine">What to combine</h2>
+  <ol>
+    <li><strong>Always:</strong> CI that tests the merge result, and branches small enough to merge the same day.</li>
+    <li><strong>When planning:</strong> put renames, signature changes and schema changes in their own task, and merge it first. See <a href="parallel-claude-code-worktrees.html#merge-order">merge order</a>.</li>
+    <li><strong>Before merging related branches:</strong> a local <a href="parallel-claude-code-worktrees.html#catch-trial-merge">trial merge</a> in a throwaway worktree.</li>
+    <li><strong>While sessions run:</strong> something that tells a session about a peer's breaking change while it can still adapt. Cross-session messaging, an agent team, or Concurext, depending on how you work.</li>
+  </ol>
+
+  <h2 id="related">Related guides</h2>
+  <ul class="cards">
+    <li><h3><a href="parallel-claude-code-worktrees.html">Running parallel Claude Code sessions with git worktrees</a></h3><p>Setup, <code>claude --worktree</code>, ports and env files, dependencies, rebasing and merge order.</p></li>
+    <li><h3><a href="claude-code-hooks-payloads.html">Claude Code hook payloads: real examples</a></h3><p>The exact JSON your hooks receive, and how to send context back to the model.</p></li>
+  </ul>
+
+  <section class="try" aria-labelledby="try-title">
+    <h2 id="try-title">Try Concurext</h2>
+    <p>Concurext tells a Claude Code session when another session's contract change, rename or deletion intersects code it edited or imports, while it is still working. Local, MIT licensed, nothing hosted. Verified end to end with the real Claude Code CLI driving a scripted model; real-model runs are not published yet.</p>
+<pre tabindex="0"><code>npm install -g https://github.com/EricFinland/concurext/releases/latest/download/concurext.tgz</code></pre>
+    <p>Then run <code>concurext init</code> in each worktree. Step through the S1 run in the <a href="../">simulator</a>, or read the <a href="https://github.com/EricFinland/concurext">README on GitHub</a>.</p>
+  </section>
+</article>
+</main>
+
+<footer class="foot wrap">
+  <ul>
+    <li><a href="../">Simulator</a></li>
+    <li><a href="./">Guides</a></li>
+    <li><a href="https://github.com/EricFinland/concurext">GitHub</a></li>
+    <li><a href="https://github.com/EricFinland/concurext/blob/main/LICENSE">MIT license</a></li>
+  </ul>
+  <p>No cookies, no trackers, no external requests.</p>
+</footer>
+</body>
+</html>
