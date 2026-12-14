@@ -45,6 +45,7 @@
     "check": "npm run lint && npm run typecheck && npm run test",
     "demo:team": "npm run build && node scripts/demo-team.mjs",
     "real-session": "npm run build && node scripts/real-session.mjs",
+    "bench:watcher": "npm run build && node scripts/bench-watcher.mjs",
     "readme:assets": "node scripts/readme-assets.mjs",
     "readme:demo": "node scripts/demo-cast.mjs",
     "prepare": "npm run build"
