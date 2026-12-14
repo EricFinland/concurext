@@ -2,6 +2,24 @@
 
 All notable changes are listed here. Versions follow [semantic versioning](https://semver.org) once 0.1.0 is tagged.
 
+## Unreleased
+
+### Added
+
+- Filesystem watcher. The daemon watches every worktree that has a live hooked session, so edits made through shell commands, formatters, codegen or a human in an IDE reach peers like edit tool calls do. It starts with the first session in a worktree and stops when the last one ends or the daemon exits.
+- Attribution as in design section 6.5: the one hooked session in the worktree, or the most recent of several within 30 seconds, otherwise unattributed (shown in `concurext status`, never sent to anyone in that worktree).
+- `concurext watch [dir] [--stop]` watches a worktree with no hooked agent. Its changes appear as `fs:<worktree folder>`.
+- Checkouts, rebases, pulls, resets and bursts of more than 20 files in 2 seconds rebaseline the worktree silently: deltas are recomputed and nothing is sent about them.
+- `concurext status` shows who each contract change is attributed to, which changes came from a bulk operation, and which worktrees are watched.
+- `npm run bench:watcher` measures hook latency with the watcher off and on, and the time from a file write to a recorded delta.
+- `CONCUREXT_WATCH=off` runs the daemon without the watcher.
+
+### Notes
+
+- Whitespace-only changes (formatters, line endings) are ignored. An edit tool call and the watcher event for the same write count once. Gitignored files, `node_modules` and links out of the worktree are skipped.
+- The local state database starts over on upgrade (schema version 3). It only holds short-lived coordination state.
+- The watcher's tests have run on Windows only. On Linux, Node watches each directory separately, which can exhaust the inotify watch limit in a large repo; the daemon then logs it and works without the watcher.
+
 ## 0.1.0 (2026-12-13)
 
 First public release. Works end to end for Claude Code, on one machine and across machines, with 175 tests. The hooks, board and notices have been checked with the real Claude Code CLI driving a scripted model. Not yet run with a real model or on real multi-agent work.

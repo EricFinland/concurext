@@ -52,6 +52,19 @@ Still open:
 - M1: FS watcher, `concurext.toml` beyond `[team]`, hook latency within target on Windows for injecting hooks, a decision on pre-edit delivery, two weeks of daily use.
 - M4: as above, minus the hosted instance, which is no longer planned.
 
+**2026-12-13, later the same day.** The M1 filesystem watcher is built, with tests (189 in 13 files):
+
+- Every worktree with a live hooked session is watched, so edits made through shell commands, formatters, codegen or a human in an IDE now count. Attribution follows design section 6.5: the one hooked session in the worktree, the most recent of several within 30 seconds, or unattributed. A worktree with no hooked agent can be registered with `concurext watch` and appears as `fs:<worktree folder>`.
+- Checkouts, rebases, pulls, resets and bursts of more than 20 files in 2 seconds rebaseline the worktree silently. Whitespace-only changes are ignored. An edit tool call and its watcher event count once.
+- Measured on Windows (`npm run bench:watcher`, 40 calls each): hook latency is unchanged with the watcher on, within run-to-run noise (no-injection PostToolUse 160 ms p50 / 176 ms p95 spawn to exit with it on, 164 / 174 off; inside the daemon 4 / 8 ms against 4 / 5 ms while files changed every 100 ms). A file write reaches a recorded delta in about 240 ms p50 and 440 ms p95, 200 ms of which is the debounce.
+- Implementation calls are in design section 18. The watcher's tests have only run on Windows: Linux and macOS behavior is unverified until CI runs it.
+
+Still open:
+
+- M0: as above.
+- M1: `concurext.toml` beyond `[team]`, hook latency within target on Windows for injecting hooks, a decision on pre-edit delivery, two weeks of daily use.
+- M4: as above.
+
 ---
 
 ## M0: Skeleton and benchmark (weeks 1 to 2)

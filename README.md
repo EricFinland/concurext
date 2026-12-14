@@ -69,7 +69,7 @@ That is the whole product: a notice like this, delivered **only when two agents'
 </table>
 
 > [!NOTE]
-> Early build. Works end to end for Claude Code, on one machine and across machines, with 175 tests. The hooks, board and notices have been checked with the real Claude Code CLI driving a scripted model, but not yet with a real model or on real multi-agent work. See [Status](#status).
+> Early build. Works end to end for Claude Code, on one machine and across machines, with 189 tests. The hooks, board and notices have been checked with the real Claude Code CLI driving a scripted model, but not yet with a real model or on real multi-agent work. See [Status](#status).
 >
 > **Looking for testers.** If you run parallel Claude Code sessions in worktrees, try it and tell us whether the notices help or just add noise in [Discussions](https://github.com/EricFinland/concurext/discussions/8). The most useful contribution right now is a [real-model benchmark run](https://github.com/EricFinland/concurext/issues/1).
 
@@ -293,6 +293,16 @@ Symbols are addressed as `<repo-relative path>#<kind>:<qualified name>`, so the 
 
 Supported today: TypeScript, JavaScript (including JSX) and Python. Everything else is tracked at whole-file granularity.
 
+### Edits outside agent tools
+
+The daemon watches every worktree that has a hooked session, so edits made through shell commands, formatters, codegen or a human in an IDE count too:
+
+- With one hooked session in the worktree, the change is that session's.
+- With several, it goes to the one that made a hook call in the last 30 seconds. Otherwise it is recorded as unattributed: shown in `concurext status`, never sent to anyone in that worktree.
+- A worktree with no hooked agent can be watched with `concurext watch`. Its changes appear as `fs:<worktree folder>`.
+
+A checkout, rebase, pull or reset, or more than 20 files changing within 2 seconds without matching edit tool calls, is a bulk operation: the daemon recomputes that worktree's deltas and sends nothing about it. Whitespace-only changes are ignored, an edit tool call and the watcher event for the same write count once, and gitignored files and `node_modules` are skipped. `CONCUREXT_WATCH=off` runs the daemon without the watcher.
+
 ### Relevance
 
 The relevance filter is the product. Sync is plumbing. A peer event reaches a session only through one of these rules:
@@ -434,7 +444,8 @@ Measured on one Windows 11 machine. A first reading, not a benchmark.
 | Tokens injected, agent with no overlap | 0 |
 | Tokens injected, agent that hit two collisions | 332 in the scripted demo. 454 in the real-session harness (board, two P0 notices, one P1) |
 | Hook runner overhead | about 10 ms. 20 no-injection SessionStart calls through the command `init` writes, interleaved on one machine: 134 ms p50 / 147 ms p95 when it ran main.js directly (0.0.1), 145 ms p50 / 157 ms p95 through the runner (0.1.0), spawn to exit |
-| Tests | 175 in 12 files, including the hook shim and daemon run as separate processes, hook payloads captured from real Claude Code, and two machines through a relay |
+| Filesystem watcher | No measurable cost to hooks: no-injection PostToolUse 160 ms p50 / 176 ms p95 spawn to exit with the watcher on, 164 / 174 with it off, and 4 / 8 ms against 4 / 5 ms inside the daemon while files changed every 100 ms (40 calls each, Windows, 2026-12-13). A file write reaches a recorded delta in about 240 ms p50 / 440 ms p95, 200 ms of it debounce. Run `npm run bench:watcher` |
+| Tests | 189 in 13 files, including the hook shim and daemon run as separate processes, hook payloads captured from real Claude Code, and two machines through a relay |
 | Code | about 6,700 lines of TypeScript, 5 runtime dependencies. Parsers run as WebAssembly |
 
 What has **not** been measured: catch rate with real agents, which is the number that matters. The benchmark for that is designed ([docs/benchmark.md](docs/benchmark.md)) and not built. The [real-session harness](docs/real-session-test.md) is a first step toward it: it runs the real Claude Code CLI against a throwaway repo, so far only with a scripted local model.
@@ -455,6 +466,7 @@ What has **not** been measured: catch rate with real agents, which is the number
 | `team add\|remove <user>`, `team sync`, `team list` | Manage the committed member list |
 | `relay [--host] [--port] [--token]` | Run a relay |
 | `daemon start\|stop` | Control the local daemon (it also starts on demand) |
+| `watch [dir] [--stop]` | Watch a worktree that has no hooked agent in it (worktrees with one are watched already) |
 | `capture on\|off` | Record raw hook payloads locally, for test fixtures |
 
 From a clone without a global install, run them as `node dist/cli/main.js <command>`.
@@ -463,13 +475,12 @@ From a clone without a global install, run them as `node dist/cli/main.js <comma
 
 ## Status
 
-**Works, with tests:** the daemon, the fail-open shim, the Claude Code adapter, the TypeScript/JavaScript/Python indexer, contract deltas against the branch baseline, the relevance rules and budgets, advisory leases, intent capture from prompts and from Claude Code's task tools (`TaskCreate`, `TaskUpdate`), notices with the injection boundary, `concurext doctor`, the Claude Code plugin and marketplace, and teams across machines (GitHub sign-in, committed member list, per-member encryption, relay, late joiners, reconnect).
+**Works, with tests:** the daemon, the fail-open shim, the Claude Code adapter, the filesystem watcher (edits outside agent tools, silent rebaseline after checkouts and bulk changes), the TypeScript/JavaScript/Python indexer, contract deltas against the branch baseline, the relevance rules and budgets, advisory leases, intent capture from prompts and from Claude Code's task tools (`TaskCreate`, `TaskUpdate`), notices with the injection boundary, `concurext doctor`, the Claude Code plugin and marketplace, and teams across machines (GitHub sign-in, committed member list, per-member encryption, relay, late joiners, reconnect).
 
 **Checked with the real Claude Code CLI:** the [real-session harness](docs/real-session-test.md) (`npm run real-session`) runs two headless Claude Code 2.1.291 sessions in two worktrees of a throwaway repo, with this build's hooks. With a scripted local model in place of the real one (`-- --mock`, free), every hook fired, the board and notices reached the model, and every notice the daemon recorded as delivered showed up in the transcript. It has **not** yet been run with a real model, so whether a real agent adapts to a notice is still open.
 
 **Not built yet:**
 
-- A filesystem watcher. Edits made through shell commands, formatters or a human in an IDE are not seen. Only the agent's edit, write and read tool calls are.
 - Canary merges (trial-merging all active worktrees and running your typecheck), the MCP server, Codex and Cursor adapters. `concurext.toml` so far only carries the `[team]` table.
 - The benchmark runner with real headless agents. The real-session harness is a first step toward it.
 - For teams: a container image, sign-in for people without an SSH key on GitHub, hosts other than GitHub, a metadata-only privacy mode, relay persistence across restarts. A hosted relay is not planned: each team runs its own.
@@ -480,6 +491,8 @@ From a clone without a global install, run them as `node dist/cli/main.js <comma
 - A "before the edit" notice arrives after the edit. Claude Code attaches `PreToolUse` context after the tool's result, so a P1 lease notice reaches the model once its edit has already landed. Fine for awareness, not for prevention.
 - P2 notices wait for the next prompt. A headless session with a single prompt (`claude -p`) never has one, so its P2 notices stay pending.
 - Hooks that inject a notice are slow on Windows: about 370 ms p50 and 460 ms max end to end, against a 150 ms p95 target. Hooks that inject nothing took about 185 ms p50 in the latest scripted demo. Profiling help is welcome ([issue 7](https://github.com/EricFinland/concurext/issues/7)).
+- The filesystem watcher's tests have run on Windows only so far. On Linux, Node watches each directory separately, `node_modules` included, which can exhaust the inotify watch limit in a large repo. The daemon then logs it and keeps working from agent tool calls alone.
+- A change made in the 2 seconds before a checkout or bulk change is treated as part of it and sent to nobody. `concurext watch` registrations last until the daemon stops.
 - After upgrading, re-run `concurext init` to pick up new hook matchers (0.1.0 added the task tools on `PostToolUse`).
 - If your home folder is itself a git repo, folders under it that are not repos look like part of that repo to Concurext.
 - A brand-new repo with no commits is not recognized until its first commit.
@@ -505,7 +518,8 @@ Runs two real Claude Code sessions against a scripted local model, free. `-- --s
 ```
 src/
   cli/         main (lazy dispatch), hook (the shim), init, status, doctor, team, daemon
-  daemon/      server (http), engine (sessions, leases, deltas, relevance, delivery), store
+  daemon/      server (http), engine (sessions, leases, deltas, relevance, delivery), store,
+               fswatch (filesystem watcher)
   index/       tree-sitter parsing, symbol ids, contract extraction and diffs
   relevance/   intent reduction and similarity, import and identifier references
   notices/     renderer and sanitizer
