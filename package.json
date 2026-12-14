@@ -46,6 +46,7 @@
     "demo:team": "npm run build && node scripts/demo-team.mjs",
     "real-session": "npm run build && node scripts/real-session.mjs",
     "readme:assets": "node scripts/readme-assets.mjs",
+    "readme:demo": "node scripts/demo-cast.mjs",
     "prepare": "npm run build"
   },
   "dependencies": {

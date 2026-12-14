@@ -5,6 +5,8 @@
  *
  *   node scripts/readme-assets.mjs
  *
+ * The animated demo recording (demo-dark.svg, demo-light.svg) comes from scripts/demo-cast.mjs.
+ *
  * Text uses system font stacks (an SVG shown through <img> cannot load web fonts), so the
  * layouts leave slack for platforms whose glyphs are a little wider.
  */
@@ -226,71 +228,6 @@ function notice(t) {
   return k.doc(392, "The notice an agent receives when a peer changes a signature it uses", body);
 }
 
-function demo(t) {
-  const k = kit(t);
-  const x = 34;
-  let y = 82;
-  const size = 15;
-  const gap = (h = 12) => {
-    y += h;
-    return "";
-  };
-  const row = (parts) => {
-    const out = k.spans(x, y, parts, size);
-    y += 25;
-    return out;
-  };
-  const colors = { A: t.blue, B: t.purple, C: t.green };
-  const step = (n, agent, what, injected, ms) =>
-    row([
-      [String(n).padStart(2), t.faint],
-      [`  agent ${agent}  `, colors[agent]],
-      [what.padEnd(54), t.text],
-      injected ? ["context injected", t.amber] : ["nothing injected", t.faint],
-      [`${String(ms).padStart(5)} ms`, t.faint],
-    ]);
-  const quote = (kind, rest) =>
-    row([
-      ["    |  ", t.faint],
-      [kind, t.amber],
-      [rest, t.muted],
-    ]);
-  const ok = (message) =>
-    row([
-      ["    ok  ", t.green],
-      [message, t.muted],
-    ]);
-  const body =
-    `<path d="M1 46 H${W - 1}" stroke="${t.border}" stroke-width="1.5"/>` +
-    [22, 44, 66].map((cx) => `<circle cx="${cx}" cy="24" r="6" fill="${t.faint}"/>`).join("") +
-    k.text(W / 2, 29, "npm run demo  (condensed)", {
-      size: 14,
-      fill: t.muted,
-      anchor: "middle",
-      sans: true,
-    }) +
-    step(5, "A", "is about to edit getUser in src/routes/user.ts", false, 80) +
-    step(6, "A", "finished editing getUser in src/routes/user.ts", false, 108) +
-    ok("A is never told about its own change") +
-    gap() +
-    step(7, "B", "is about to write src/api/orders.ts", false, 64) +
-    step(8, "B", "finished writing src/api/orders.ts", true, 106) +
-    quote("contract_change P0", "  src/routes/user.ts#function:getUser") +
-    quote("your_usage", "  src/api/orders.ts:4 references getUser") +
-    ok("B wrote a caller of the old signature and was told before its turn ended") +
-    gap() +
-    step(13, "B", "is about to edit calculatePrice in src/pricing.ts", true, 65) +
-    quote("lease_overlap P1", '  peer_intent: "Add caching to the pricing function"') +
-    ok("B is warned before its edit lands, with agent C's intent attached") +
-    gap() +
-    step(15, "A", "is about to edit run_job in worker/job.py", false, 68) +
-    ok("A works in a file nobody else touches and hears nothing");
-  return k.doc(
-    y + 4,
-    "Demo output: three agents, with notices only where their work overlaps",
-    body,
-  );
-}
 function architecture(t) {
   const k = kit(t);
   const down = (x, y1, y2, label) =>
@@ -550,7 +487,7 @@ function envelope(t) {
 }
 
 mkdirSync(OUT, { recursive: true });
-const graphics = { banner, notice, demo, architecture, flow, trust, envelope };
+const graphics = { banner, notice, architecture, flow, trust, envelope };
 for (const [name, draw] of Object.entries(graphics)) {
   for (const [theme, palette] of Object.entries(THEMES)) {
     writeFileSync(path.join(OUT, `${name}-${theme}.svg`), draw(palette));
