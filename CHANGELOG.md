@@ -35,7 +35,7 @@ First public release. Works end to end for Claude Code, on one machine and acros
 
 ### Testing and tooling
 
-- CI on Linux, macOS and Windows with Node 22 and 24 (`npm run check`). Set up, not yet run on GitHub.
+- CI on Linux, macOS and Windows with Node 22 and 24 (`npm run check`). Passes on all six.
 - Dependabot, weekly. `.gitattributes` checks out text files with LF on every platform.
 - Real-session harness (`npm run real-session`): runs real Claude Code sessions in two worktrees of a throwaway repo. `-- --mock` uses a scripted local model for free, `-- --smoke` runs one cheap real session. See [docs/real-session-test.md](docs/real-session-test.md).
 - Hook payload fixtures captured from real Claude Code 2.1.291.

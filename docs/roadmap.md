@@ -32,7 +32,7 @@ Still open in M4: sign-in for people without an SSH key on GitHub (OAuth or a gi
 **2026-12-13.** The owner decided to release Concurext as open source under MIT, with nothing hosted by the owner (open questions 1 and 7). Built, with tests (142 in 10 files):
 
 - Packaging: MIT license and package metadata, install from GitHub through `npm pack` (a one-step `npm install -g github:...` does not work with npm 11.7), and a Claude Code plugin plus marketplace in this repo (`plugin/`, `.claude-plugin/marketplace.json`). The plugin registers the hooks and calls an installed `concurext`.
-- M0: CI on Linux, macOS and Windows with Node 22 and 24 (set up, not yet run on GitHub), Dependabot, LF line endings on every platform, test git processes isolated from the developer's machine.
+- M0: CI on Linux, macOS and Windows with Node 22 and 24 (passing on all six), Dependabot, LF line endings on every platform, test git processes isolated from the developer's machine.
 - M1: `concurext doctor`. Intent from Claude Code's task tools (`TaskCreate`, `TaskUpdate`), since current Claude Code (2.1.291) offers no `TodoWrite` or `MultiEdit`. `CONCUREXT_HOME` to move local state.
 - A real-session harness (`npm run real-session`, see `real-session-test.md`) that runs the real Claude Code CLI in two worktrees of a throwaway repo. This is a first step toward the M0 benchmark runner. It has only been run against a scripted local model (`--mock`): the standalone CLI on the build machine was signed out, so there are 0 runs with a real model. In mock mode every hook fired, the board and notices reached the model, and the daemon's delivery records matched the transcript. 11 hook payload fixtures from those runs are committed.
 

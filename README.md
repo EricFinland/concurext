@@ -467,7 +467,7 @@ From a clone without a global install, run them as `node dist/cli/main.js <comma
 - The tree-sitter grammar packages run a native install script on install, although only their WebAssembly files are used.
 - A session that starts right after its daemon first connects to a team gets its board at its first prompt, not at session start.
 - Membership changes follow git: a machine applies one after it has pulled the commit.
-- CI is set up for Linux, macOS and Windows on Node 22 and 24, but has not run on GitHub yet. The full check passes locally on Windows.
+- CI runs `npm run check` on Linux, macOS and Windows with Node 22 and 24, and passes on all six.
 
 ## Development
 
