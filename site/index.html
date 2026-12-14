@@ -23,6 +23,20 @@
 <meta name="twitter:title" content="Concurext: two green branches, one broken merge">
 <meta name="twitter:description" content="Parallel Claude Code sessions, two worktrees, one changed function. See the notice that lets the second agent adapt before the merge breaks.">
 <meta name="twitter:image" content="https://ericfinland.github.io/concurext/og.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "Concurext",
+  "description": "A local daemon plus Claude Code hooks that tells parallel sessions in separate git worktrees when one session's contract change, rename or deletion intersects code another session edited or imports.",
+  "url": "https://ericfinland.github.io/concurext/",
+  "codeRepository": "https://github.com/EricFinland/concurext",
+  "programmingLanguage": "TypeScript",
+  "runtimePlatform": "Node.js",
+  "license": "https://opensource.org/licenses/MIT",
+  "author": { "@type": "Person", "name": "Eric Catalano", "url": "https://github.com/EricFinland" }
+}
+</script>
 <style>:root{--bg:#fff;--bg2:#f6f8fa;--bg3:#eef1f4;--line:#d0d7de;--text:#1f2328;--muted:#59636e;--faint:#afb8c1;--blue:#0969da;--amber:#9a6700;--green:#1a7f37;--red:#cf222e;--purple:#8250df;--red-bg:#ffebe9;--green-bg:#dafbe1;--amber-bg:#fff8c5;--red-line:#ff818266;--green-line:#4ac26b66;--amber-line:#d4a72c99;--dot:#d0d7de88;--red-tint:#fff5f5;--green-tint:#f3fcf5;--shadow:0 1px 0 #1f232808,0 8px 24px #1f23280f;--mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1117;--bg2:#161b22;--bg3:#1c2129;--line:#30363d;--text:#e6edf3;--muted:#9198a1;--faint:#484f58;--blue:#58a6ff;--amber:#e3b341;--green:#3fb950;--red:#ff7b72;--purple:#bc8cff;--red-bg:#f8514926;--green-bg:#2ea04326;--amber-bg:#bb800926;--red-line:#f8514966;--green-line:#2ea04366;--amber-line:#bb800999;--dot:#30363d88;--red-tint:#f851490d;--green-tint:#2ea0430d;--shadow:0 1px 0 #0000,0 8px 24px #0006}}
 *{box-sizing:border-box}
@@ -244,6 +258,7 @@ html:not(.js) .status{display:none}
   <nav aria-label="Page">
     <a href="#try">Try it</a>
     <a href="#how">How it works</a>
+    <a href="guides/">Guides</a>
     <a href="https://github.com/EricFinland/concurext">GitHub</a>
   </nav>
 </header>
@@ -496,7 +511,7 @@ src/report.ts(8,57): error TS2345: Argument of type 'string' is not assignable t
 </main>
 
 <footer class="foot wrap">
-  <p><a href="https://github.com/EricFinland/concurext">github.com/EricFinland/concurext</a> · <a href="https://github.com/EricFinland/concurext/blob/main/LICENSE">MIT license</a> · No cookies, no trackers, no external requests.</p>
+  <p><a href="https://github.com/EricFinland/concurext">github.com/EricFinland/concurext</a> · <a href="guides/">Guides</a> · <a href="https://github.com/EricFinland/concurext/blob/main/LICENSE">MIT license</a> · No cookies, no trackers, no external requests.</p>
 </footer>
 
 <script type="application/json" id="run-data">{"source":"scripts/real-session.mjs, Claude Code 2.1.291, scripted mock model","with":{"a":[{"t":0,"prompt":true},{"t":0.544,"tool":"TaskCreate","subject":"Switch user ids to UUID strings"},{"t":0.955,"tool":"TaskUpdate","status":"in_progress"},{"t":1.348,"tool":"Read","file":"src/users.ts"},{"t":1.826,"tool":"Edit","file":"src/users.ts"},{"t":2.78,"tool":"Edit","file":"src/users.ts"},{"t":3.62,"tool":"Edit","file":"src/users.ts"},{"t":4.644,"tool":"Edit","file":"src/users.ts"},{"t":5.495,"tool":"Read","file":"src/report.ts"},{"t":5.981,"tool":"Edit","file":"src/report.ts"},{"t":11.364,"tool":"Read","file":"src/admin.ts"},{"t":11.823,"tool":"Edit","file":"src/admin.ts"},{"t":12.72,"tool":"Edit","file":"src/admin.ts"},{"t":13.461,"tool":"Read","file":"src/main.ts"},{"t":13.953,"tool":"Edit","file":"src/main.ts"},{"t":14.948,"tool":"Edit","file":"src/main.ts"},{"t":16.114,"tool":"TaskUpdate","status":"completed"}],"b":[{"t":4.547,"hook":"SessionStart:startup","ms":499},{"t":4.55,"inject":"SessionStart"},{"t":4.669,"prompt":true},{"t":5.175,"tool":"TaskCreate","subject":"Add getUserDisplayName helper"},{"t":5.645,"tool":"TaskUpdate","status":"in_progress"},{"t":6.055,"tool":"Read","file":"src/users.ts"},{"t":6.557,"tool":"Read","file":"src/report.ts"},{"t":7.054,"tool":"Write","file":"src/display.ts"},{"t":7.864,"hook":"PostToolUse:Write","ms":426},{"t":7.865,"inject":"PostToolUse:Write"},{"t":7.938,"tool":"Read","file":"src/display.ts"},{"t":8.401,"tool":"Edit","file":"src/display.ts"},{"t":9.33,"tool":"Edit","file":"src/report.ts"},{"t":10.175,"tool":"Edit","file":"src/report.ts"},{"t":10.5,"hook":"PreToolUse:Edit","ms":313},{"t":10.503,"inject":"PreToolUse:Edit"},{"t":10.888,"hook":"PostToolUse:Edit","ms":330},{"t":10.888,"inject":"PostToolUse:Edit"},{"t":10.96,"tool":"TaskUpdate","status":"completed"}],"sessions":{"a":{"turns":17,"ms":16567},"b":{"turns":11,"ms":6742}},"deliveries":[{"kind":"board","priority":4,"tokens":97,"subject":"board"},{"kind":"contract_change","priority":0,"tokens":124,"subject":"src/users.ts#function:getUser"},{"kind":"lease_overlap","priority":1,"tokens":109,"subject":"src/report.ts#function:userReport"},{"kind":"contract_change","priority":0,"tokens":124,"subject":"src/report.ts#function:userReport"}],"typecheck":{"a":[],"b":["src/display.ts(4,24): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.","src/report.ts(8,57): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'."],"merge":{"clean":true,"errors":[]}}},"without":{"a":[{"t":0,"prompt":true},{"t":0.324,"tool":"TaskCreate","subject":"Switch user ids to UUID strings"},{"t":0.431,"tool":"TaskUpdate","status":"in_progress"},{"t":0.479,"tool":"Read","file":"src/users.ts"},{"t":0.647,"tool":"Edit","file":"src/users.ts"},{"t":0.783,"tool":"Edit","file":"src/users.ts"},{"t":0.939,"tool":"Edit","file":"src/users.ts"},{"t":1.07,"tool":"Edit","file":"src/users.ts"},{"t":5.5,"tool":"Read","file":"src/report.ts"},{"t":5.613,"tool":"Edit","file":"src/report.ts"},{"t":6.354,"tool":"Read","file":"src/admin.ts"},{"t":6.446,"tool":"Edit","file":"src/admin.ts"},{"t":6.554,"tool":"Edit","file":"src/admin.ts"},{"t":6.654,"tool":"Read","file":"src/main.ts"},{"t":6.745,"tool":"Edit","file":"src/main.ts"},{"t":6.853,"tool":"Edit","file":"src/main.ts"},{"t":6.958,"tool":"TaskUpdate","status":"completed"}],"b":[{"t":5.162,"prompt":true},{"t":5.434,"tool":"TaskCreate","subject":"Add getUserDisplayName helper"},{"t":5.536,"tool":"TaskUpdate","status":"in_progress"},{"t":5.579,"tool":"Read","file":"src/users.ts"},{"t":5.723,"tool":"Read","file":"src/report.ts"},{"t":5.819,"tool":"Write","file":"src/display.ts"},{"t":5.94,"tool":"Edit","file":"src/report.ts"},{"t":6.105,"tool":"Edit","file":"src/report.ts"},{"t":6.237,"tool":"TaskUpdate","status":"completed"}],"sessions":{"a":{"turns":17,"ms":7092},"b":{"turns":9,"ms":1197}},"typecheck":{"a":[],"b":[],"merge":{"clean":true,"errors":["src/display.ts(4,24): error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'.","src/report.ts(8,57): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'."]}}}}</script>
