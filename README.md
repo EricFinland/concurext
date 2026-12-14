@@ -71,7 +71,7 @@ That is the whole product: a notice like this, delivered **only when two agents'
 > [!NOTE]
 > Early build. Works end to end for Claude Code, on one machine and across machines, with 175 tests. The hooks, board and notices have been checked with the real Claude Code CLI driving a scripted model, but not yet with a real model or on real multi-agent work. See [Status](#status).
 >
-> **Looking for testers.** If you run parallel Claude Code sessions in worktrees, try it and tell us whether the notices help or just add noise in [Discussions](https://github.com/EricFinland/concurext/discussions/10). The most useful contribution right now is a [real-model benchmark run](https://github.com/EricFinland/concurext/issues/3).
+> **Looking for testers.** If you run parallel Claude Code sessions in worktrees, try it and tell us whether the notices help or just add noise in [Discussions](https://github.com/EricFinland/concurext/discussions/8). The most useful contribution right now is a [real-model benchmark run](https://github.com/EricFinland/concurext/issues/1).
 
 ## Concurext and Claude Code's cross-session messaging
 
@@ -479,7 +479,7 @@ From a clone without a global install, run them as `node dist/cli/main.js <comma
 - Not yet run with a real model. The agents in the tests and demos are scripted, and the real-session harness has so far driven real Claude Code with a scripted model only.
 - A "before the edit" notice arrives after the edit. Claude Code attaches `PreToolUse` context after the tool's result, so a P1 lease notice reaches the model once its edit has already landed. Fine for awareness, not for prevention.
 - P2 notices wait for the next prompt. A headless session with a single prompt (`claude -p`) never has one, so its P2 notices stay pending.
-- Hooks that inject a notice are slow on Windows: about 370 ms p50 and 460 ms max end to end, against a 150 ms p95 target. Hooks that inject nothing took about 185 ms p50 in the latest scripted demo. Profiling help is welcome ([issue 9](https://github.com/EricFinland/concurext/issues/9)).
+- Hooks that inject a notice are slow on Windows: about 370 ms p50 and 460 ms max end to end, against a 150 ms p95 target. Hooks that inject nothing took about 185 ms p50 in the latest scripted demo. Profiling help is welcome ([issue 7](https://github.com/EricFinland/concurext/issues/7)).
 - After upgrading, re-run `concurext init` to pick up new hook matchers (0.1.0 added the task tools on `PostToolUse`).
 - If your home folder is itself a git repo, folders under it that are not repos look like part of that repo to Concurext.
 - A brand-new repo with no commits is not recognized until its first commit.
