@@ -38,7 +38,11 @@ export function renderStatus(snapshot: StatusSnapshot): string {
     const repoName = path.basename(path.dirname(repo.repo)) || repo.repo;
     lines.push(bold(`${repoName}`) + dim(`  ${repo.sessions.length} active session(s)`));
     for (const s of repo.sessions) {
-      const where = s.remote ? yellow("teammate") : dim("this machine");
+      const where = s.remote
+        ? yellow("teammate")
+        : s.label.startsWith("fs:")
+          ? dim("no agent hooks, seen through the filesystem")
+          : dim("this machine");
       const overhead = s.remote ? "" : ` · ${s.tokensLastHour} tokens injected/h`;
       lines.push(
         `  ${cyan(plain(s.label))} ${dim("on")} ${plain(s.branch)} ${dim("·")} ${where} ${dim(`· seen ${ago(snapshot.now, s.lastSeen)}${overhead}`)}`,
@@ -55,12 +59,24 @@ export function renderStatus(snapshot: StatusSnapshot): string {
     if (repo.deltas.length > 0) {
       lines.push(`  ${bold("Contract changes not yet merged")}`);
       for (const d of repo.deltas.slice(0, 12)) {
-        lines.push(`    ${yellow(d.kind.padEnd(9))} ${plain(d.symbol)}`);
+        // Older daemons do not report who made a change.
+        const by = d.by ? dim(` by ${plain(d.by)}`) : "";
+        const quiet = d.quiet ? dim(" (from a checkout or bulk change, not sent)") : "";
+        lines.push(`    ${yellow(d.kind.padEnd(9))} ${plain(d.symbol)}${by}${quiet}`);
         if (d.before) lines.push(`      ${red("-")} ${plain(d.before)}`);
         if (d.after) lines.push(`      ${green("+")} ${plain(d.after)}`);
       }
       if (repo.deltas.length > 12) lines.push(dim(`    +${repo.deltas.length - 12} more`));
     }
+    lines.push("");
+  }
+  const watching = snapshot.watching ?? [];
+  if (watching.length > 0) {
+    const down = watching.filter((w) => w.state === "unavailable");
+    lines.push(
+      `${bold("Watching")} ${watching.length} worktree(s) for edits made outside agent tools` +
+        (down.length > 0 ? yellow(` (${down.length} could not be watched, see daemon.log)`) : ""),
+    );
     lines.push("");
   }
   for (const team of snapshot.teams ?? []) {

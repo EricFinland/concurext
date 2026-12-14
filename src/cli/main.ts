@@ -18,6 +18,7 @@ const RECORDING = new Set([
   "team",
   "relay",
   "capture",
+  "watch",
 ]);
 
 const HELP = `concurext: shared awareness for parallel AI coding agents
@@ -30,6 +31,7 @@ Usage:
   concurext team init|add|remove|...   Choose who shares awareness for this repo
   concurext relay [--port] [--host]    Run a relay that teammates' daemons connect to
   concurext daemon start|stop|run      Control the local daemon (it also starts on demand)
+  concurext watch [dir] [--stop]       Watch a worktree that has no hooked agent in it
   concurext capture on|off             Record raw hook payloads locally (test fixtures)
   concurext hook                       Hook shim, called by the agent (reads stdin)
 `;
@@ -94,6 +96,10 @@ async function main(): Promise<number> {
     case "relay": {
       const { runRelay } = await import("./team.js");
       return runRelay(args);
+    }
+    case "watch": {
+      const { runWatch } = await import("./watch.js");
+      return runWatch(args);
     }
     case "capture": {
       const { runCapture } = await import("./daemon.js");

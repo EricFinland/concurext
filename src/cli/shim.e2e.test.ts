@@ -180,4 +180,34 @@ describe("hook shim and daemon, end to end", () => {
       "claude-code:cccccccc",
     ]);
   });
+
+  it("watches a worktree with no hooked agent through `concurext watch`", async () => {
+    const scripted = fixture.worktree("feat/scripted");
+    const label = `fs:${path.basename(scripted)}`;
+    const status = () => JSON.parse(cli(["status", "--json"]).stdout);
+    type Watched = { workspace: string; explicit: boolean; state: string };
+    const explicit = () =>
+      (status().watching as Watched[]).filter(
+        (w) => w.explicit && path.resolve(w.workspace) === path.resolve(scripted),
+      );
+
+    const watch = cli(["watch", scripted]);
+    expect(watch.status).toBe(0);
+    expect(watch.stdout).toContain(`show up as ${label}`);
+    expect(explicit()).toEqual([expect.objectContaining({ state: "watching" })]);
+
+    const file = path.join(scripted, "src/pricing.ts");
+    writeFileSync(file, readFileSync(file, "utf8").replace("quantity: number)", "quantity = 1)"));
+    const changed = () =>
+      status().repos[0].deltas.some(
+        (d: { by: string; symbol: string }) =>
+          d.by === label && d.symbol === "src/pricing.ts#function:calculatePrice",
+      );
+    expect(await waitFor(changed)).toBe(true);
+    expect(status().repos[0].sessions.map((s: { label: string }) => s.label)).toContain(label);
+    expect(cli(["status"]).stdout).toContain("seen through the filesystem");
+
+    expect(cli(["watch", scripted, "--stop"]).status).toBe(0);
+    expect(explicit()).toEqual([]);
+  });
 });

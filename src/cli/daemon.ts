@@ -3,7 +3,7 @@ import { daemonRequest, pingDaemon, readDaemonInfo, startDaemon } from "../daemo
 import { captureDir, captureFlagPath, concurextHome } from "../util/paths.js";
 import { spawnDaemon } from "./hook.js";
 
-async function waitForDaemon(timeoutMs: number): Promise<boolean> {
+export async function waitForDaemon(timeoutMs: number): Promise<boolean> {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     const info = await readDaemonInfo();
