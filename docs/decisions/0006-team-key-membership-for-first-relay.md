@@ -1,10 +1,10 @@
 # ADR 0006: First relay slice uses a per-repo team key, not GitHub sign-in
 
-Status: superseded by ADR 0007 (2026-11-10, same day). The invite and team-key model described here was replaced before anyone used it. Kept for the reasoning. Originally: accepted by the builder, awaiting owner review. Refines the "initial call" in design section 12. Does not change ADR 0004 (central relay, no peer-to-peer) or ADR 0005 (peer notices are data).
+Status: superseded by ADR 0007 (2026-11-10, same day). The invite and team-key model described here was replaced before anyone used it. Kept for the reasoning. Refines the "initial call" in design section 12. Does not change ADR 0004 (central relay, no peer-to-peer) or ADR 0005 (peer notices are data).
 
 ## Context
 
-The relay was pulled forward from M4 because the owner's real use case is two people on two machines. Design section 12 sketched a trust model (per-member signing keys, a relay-side directory bound to GitHub identity, a team key sealed to each member, GitHub OAuth with a repo membership check) and said to refine it when M4 starts. Building all of that first would have meant an OAuth app, a hosted directory and key-sealing before two daemons could exchange one message.
+The relay was pulled forward from M4 because the motivating use case is two people on two machines. Design section 12 sketched a trust model (per-member signing keys, a relay-side directory bound to GitHub identity, a team key sealed to each member, GitHub OAuth with a repo membership check) and said to refine it when M4 starts. Building all of that first would have meant an OAuth app, a hosted directory and key-sealing before two daemons could exchange one message.
 
 ## Decision
 

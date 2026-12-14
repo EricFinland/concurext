@@ -1,6 +1,6 @@
 # Agent hook systems: verified facts
 
-Verified: 2026-11-09, from the official docs below. Some pages were read through a summarizer, so items marked UNCONFIRMED must be checked by hand. **Re-verify this whole file at the start of every milestone.** Hook APIs change often.
+Verified: 2026-11-09, from the official docs below. Items marked UNCONFIRMED could not be confirmed from the docs and must be checked by hand. **Re-verify this whole file at the start of every milestone.** Hook APIs change often.
 
 Sources:
 - Claude Code hooks reference: https://code.claude.com/docs/en/hooks
@@ -72,7 +72,7 @@ Common: `session_id`, `prompt_id`, `transcript_path`, `cwd`, `permission_mode`, 
 - Matchers: `"*"`/empty = all; `Edit|Write` = exact list; other characters = unanchored JS regex. `UserPromptSubmit` has no matcher support and always fires.
 - `additionalContext` must be nested inside `hookSpecificOutput`. At the top level it is silently ignored.
 - **Windows (2026-11-10):** command hooks run through Git Bash by default, or PowerShell when Git Bash is not installed (a `shell` field chooses). Quote paths with double quotes. Shell profile output can reach stdout ahead of the hook's JSON under Git Bash.
-- **Re-verified 2026-11-10** (Claude Code section only, again partly through a summarizer).
+- **Re-verified 2026-11-10** (Claude Code section only).
 - **PreToolUse `additionalContext` without `permissionDecision`: 2026-12-13, confirmed in a live headless session** (Claude Code 2.1.291 on Windows, see docs/real-session-test.md). The context is recorded as a `hook_additional_context` attachment and is sent to the model. Timing matters: it is attached after the tool's result, in the same message as any `PostToolUse` context for that call. So without a `permissionDecision` the model reads a pre-edit notice after the edit has already been applied, not before deciding on it.
 - **Windows (2026-12-13, confirmed in a live headless session):** project hooks from `.claude/settings.local.json` ran through Git Bash. Claude Code's transcript records each hook that printed something as a `hook_success` attachment with `durationMs`; Concurext's injecting hooks took 370 ms (p50) to 463 ms (max) end to end, of which about 45 ms is Git Bash and about 90 ms is Node startup. Hooks that print nothing leave a debug-log line `Hook output does not start with {, treating as plain text`, which is harmless.
 

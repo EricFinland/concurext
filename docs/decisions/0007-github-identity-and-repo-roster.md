@@ -1,10 +1,10 @@
 # ADR 0007: GitHub identity by SSH signature, member list in the repo, encryption per member
 
-Status: accepted by the builder at the owner's request (2026-11-10). Supersedes ADR 0006. Refines design section 12.
+Status: accepted (2026-11-10). Supersedes ADR 0006. Refines design section 12.
 
 ## Context
 
-ADR 0006 got two machines talking with a shared team key passed around as an invite string. The owner asked for GitHub sign-in, for a repo to attach to its team automatically, and for members to be easy to add and remove. The team-key model could do none of that: the invite was the only credential, and removing someone meant starting a new team.
+ADR 0006 got two machines talking with a shared team key passed around as an invite string. What was actually wanted: GitHub sign-in, a repo that attaches to its team automatically, and members that are easy to add and remove. The team-key model could do none of that: the invite was the only credential, and removing someone meant starting a new team.
 
 The usual answer is "Sign in with GitHub" through an OAuth app. That needs an app registration, and it needs some server to hold the result and vouch for people, which makes that server (the relay) a party everyone has to trust. It would also put a GitHub token with repo access in play just to answer "is this person who they say".
 

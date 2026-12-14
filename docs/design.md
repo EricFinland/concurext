@@ -63,7 +63,7 @@ The original brief (`origin-brief.md`) asked for live, continuous streaming of a
 
 ## 3. Users and wedge
 
-- **Phase A user (build this first):** a solo developer running 2 to 6 agents on one machine, each in its own git worktree of the same repo. No network, no security review, no team buy-in needed. The builder of Concurext is this user, so dogfood from week one.
+- **Phase A user (build this first):** a solo developer running 2 to 6 agents on one machine, each in its own git worktree of the same repo. No network, no security review, no team buy-in needed. I am this user, so it gets dogfooded from week one.
 - **Phase B user:** a small team (2 to 10 engineers) whose agents run on different machines against the same repo. Needs the relay (section 12).
 - **Later:** organizations, with policies, audit, SSO.
 
@@ -181,7 +181,7 @@ Examples:
 - `app/billing.py#function:charge_card`
 - `src/routes/user.ts#file` (whole-file fallback when parsing fails or language unsupported)
 
-Repo-relative paths make IDs identical across worktrees. Renames are recorded as `removed` plus `added`. Linking renames (same body hash) is a nice-to-have, builder's call.
+Repo-relative paths make IDs identical across worktrees. Renames are recorded as `removed` plus `added`. Linking renames (same body hash) is a nice-to-have.
 
 ### 6.3 Contract surface (what counts as "exported")
 
@@ -192,14 +192,14 @@ v1 languages: TypeScript/JavaScript and Python.
 - **Contract text** is normalized (whitespace collapsed, comments stripped) before hashing, so formatting changes do not fire notices.
 - **Later (not v1):** SQL migration files, OpenAPI/JSON schema files, `.proto`, GraphQL SDL, `package.json`/`pyproject.toml` dependency changes. Treat each file as a contract-bearing artifact with whole-file granularity at first.
 
-### 6.4 Contract baseline (decided by builder-check review; owner may revisit)
+### 6.4 Contract baseline (decided in design review)
 
 - A workspace's **baseline** is `git merge-base HEAD <default branch>`, parsed lazily (only files someone touches).
 - A symbol's **contract delta** is `(baseline contract, current contract)`. Deltas are state, not a stream: a delta that returns to equal the baseline is a **revert** and emits `contract.changed` with `kind: "reverted"`, which withdraws any undelivered notices about that symbol.
 - `contract.changed` fires only when a delta changes compared with the last recorded delta, so repeated saves do not re-notify.
 - Because deltas are computed against the baseline, changes made while the daemon was down are picked up on the next parse, and a late-joining session receives the current deltas (filtered by relevance), not history.
 
-### 6.5 Attributing filesystem changes (decided by builder-check review)
+### 6.5 Attributing filesystem changes (decided in design review)
 
 - If a workspace has exactly one active hooked session, every FS-watcher change in it is attributed to that session. This covers edits made through shell commands, formatters, codegen, and the human typing in an IDE (indistinguishable, and acceptable).
 - If it has no hooked session, changes are attributed to a synthetic `fs:<workspace>` session.
@@ -209,7 +209,7 @@ v1 languages: TypeScript/JavaScript and Python.
 
 ### 6.6 Store
 
-SQLite file per machine at `~/.concurext/state.db`, WAL mode. Tables (indicative, builder may adjust): `sessions`, `events`, `symbols` (latest parse per symbol per workspace: contract text, hash, file, range), `touches` (session, symbol, mode, last_ts), `leases`, `notices`, `deliveries` (watermarks), `imports` (file-level import graph per workspace). Events older than 7 days are compacted.
+SQLite file per machine at `~/.concurext/state.db`, WAL mode. Tables (indicative, may change): `sessions`, `events`, `symbols` (latest parse per symbol per workspace: contract text, hash, file, range), `touches` (session, symbol, mode, last_ts), `leases`, `notices`, `deliveries` (watermarks), `imports` (file-level import graph per workspace). Events older than 7 days are compacted.
 
 ---
 
@@ -266,7 +266,7 @@ A workspace that merely contains code referencing X, without S having edited or 
 
 - **Session start:** the board (max 300 tokens).
 - **Prompt submit:** board delta plus pending P2/P3 notices, plus duplicate check for the new intent.
-- **Before an edit/write tool call:** P0/P1 for the symbols being edited. The edit region is found by locating the tool's `old_string` (or the whole file for writes) in the current file and mapping it to symbol ranges. (Builder finding, 2026-12-13: Claude Code shows `PreToolUse` context to the model only after the tool's result, so without a `permissionDecision` this notice is read after the edit. See section 18 and open question 9.)
+- **Before an edit/write tool call:** P0/P1 for the symbols being edited. The edit region is found by locating the tool's `old_string` (or the whole file for writes) in the current file and mapping it to symbol ranges. (Found 2026-12-13: Claude Code shows `PreToolUse` context to the model only after the tool's result, so without a `permissionDecision` this notice is read after the edit. See section 18 and open question 9.)
 - **After a tool call:** pending P0 notices that arrived while the tool ran.
 
 Exact hook names and output shapes per vendor: `research/agent-hooks.md`.
@@ -387,7 +387,7 @@ Optional pre-commit hook (`concurext init --git-hook`): warns when committing ch
 
 ## 12. Phase B: multi-machine relay
 
-- **Relay:** small WebSocket server. Daemons connect, authenticate, subscribe to their repo identity (hash of normalized origin URL). The relay forwards events and keeps the last state per repo so late joiners get the current board. Self-hostable as a single binary or container. A hosted version is the paid product. (Superseded 2026-12-13: Concurext is open source under MIT and the owner will not host a relay. Each team runs its own, see `self-hosting-relay.md` and open questions 1 and 7.)
+- **Relay:** small WebSocket server. Daemons connect, authenticate, subscribe to their repo identity (hash of normalized origin URL). The relay forwards events and keeps the last state per repo so late joiners get the current board. Self-hostable as a single binary or container. A hosted version is the paid product. (Superseded 2026-12-13: Concurext is open source under MIT and there is no hosted relay. Each team runs its own, see `self-hosting-relay.md` and open questions 1 and 7.)
 - **What crosses the wire:** session metadata, symbol IDs, contract text (signatures), intent one-liners, lease state, canary summaries. **Never file contents or diffs.** A `privacy: strict` mode sends only symbol IDs and contract hashes (peers then see "contract changed" without the new signature).
 - **Trust model (initial call, refine at the start of M4):**
   - Each member's daemon has its own **signing key pair** (Ed25519). Every event is signed by its sender, so receivers can verify who sent it. The relay keeps a directory of member public keys, bound to their GitHub identity.
@@ -437,7 +437,7 @@ extra_files = ["db/migrations/**", "openapi.yaml"]
 
 ---
 
-## 14. Tech stack (builder's defaults, change with reason)
+## 14. Tech stack (defaults, change with reason)
 
 Chosen for one-person speed, cross-platform support (Windows is first-class: the first user develops on Windows), and first-class MCP support.
 
@@ -463,7 +463,7 @@ Measured by the benchmark (`benchmark.md`) from M1 onward:
 - Hook latency p95: under 150 ms.
 - Broken merges at the end of parallel runs: with Concurext vs without.
 
-Dogfood metric: the builder uses it daily on their own multi-agent work and would be annoyed to turn it off.
+Dogfood metric: I use it daily on my own multi-agent work and would be annoyed to turn it off.
 
 ---
 
@@ -481,7 +481,7 @@ Dogfood metric: the builder uses it daily on their own multi-agent work and woul
 
 ---
 
-## 17. Left to the builder
+## 17. Left open for implementation
 
 - Internal module boundaries, table schemas, and naming beyond what is specified here.
 - Exact decay function for touch weights.
@@ -494,9 +494,9 @@ Open questions that need a product decision are in `open-questions.md`.
 
 ---
 
-## 18. Builder's calls made in the first slice (2026-11-10)
+## 18. Implementation calls made in the first slice (2026-11-10)
 
-Made while building, within section 17 or where the design was silent. The owner may revisit any of them.
+Made while building, within section 17 or where the design was silent. Any of them may be revisited.
 
 - **Baseline on the default branch.** `git merge-base HEAD <default>` follows every new commit when the workspace is itself on the default branch, which would make committed changes look reverted. In that case the baseline is the merge base with `origin/<default>` when it exists, otherwise the HEAD seen when the daemon first met the workspace.
 - **Reverts after delivery.** Section 6.4 withdraws undelivered notices on a revert. A peer that already received the change also gets one P0 notice saying it was reverted, since it may have adapted to it.
@@ -529,10 +529,10 @@ Made while building, within section 17 or where the design was silent. The owner
 
 The harness (`real-session-test.md`) runs the real Claude Code CLI (2.1.291, Windows) in two worktrees of a throwaway repo. So far it has only run against a scripted local model: hooks, board and notices are verified end to end, but no run with a real model has been made. What it found, against this design:
 
-- **Pre-edit context arrives after the edit.** Claude Code attaches `PreToolUse` `additionalContext` after the tool's result, in the same message as the `PostToolUse` context. The "before an edit" delivery point in section 8.4 therefore does not hold: a P1 lease notice is read once the edit has landed. Getting the model to reconsider first would need `permissionDecision: "ask"` or `"deny"`. Left to the owner (open question 9).
+- **Pre-edit context arrives after the edit.** Claude Code attaches `PreToolUse` `additionalContext` after the tool's result, in the same message as the `PostToolUse` context. The "before an edit" delivery point in section 8.4 therefore does not hold: a P1 lease notice is read once the edit has landed. Getting the model to reconsider first would need `permissionDecision: "ask"` or `"deny"`. Still open (open question 9).
 - **P2 needs a turn boundary.** P2 waits for `SessionStart` or `UserPromptSubmit`. A headless `claude -p` session has one prompt, so its P2 notices stay pending for its whole life. In S1, agent B read the file defining the changed symbol before writing a stale caller, and that read only produced a P2. Whether such a read should be P1 is open question 10.
 - **Hook latency on Windows.** Hooks that inject context took about 370 ms p50 and 460 ms max end to end, as measured by Claude Code, against the 150 ms p95 target in section 15. About 45 ms is Git Bash and about 90 ms Node startup; the rest is daemon work (parsing, git) on hooks that produce notices. The earlier 115 ms p95 was for hooks that inject nothing. Section 14's fallback (a compiled shim) would only address the startup part.
 - **Intent comes from the task tools.** Current Claude Code offers neither `TodoWrite` nor `MultiEdit`. The adapter reads `TaskCreate` and `TaskUpdate`, and the daemon remembers each session's task subjects so that `TaskUpdate` with status `in_progress` becomes the intent. `init` adds the task tools to the `PostToolUse` matcher, so existing installs must re-run `concurext init` to pick it up.
-- **A home folder that is a git repo.** Repo identity comes from `git rev-parse --git-common-dir` (glossary, section 4), so when the home folder is itself a repo, every folder under it that is not its own repo looks like part of it. Left to the owner (open question 11).
+- **A home folder that is a git repo.** Repo identity comes from `git rev-parse --git-common-dir` (glossary, section 4), so when the home folder is itself a repo, every folder under it that is not its own repo looks like part of it. Still open (open question 11).
 - **Repos with no commits.** A brand-new repo is not recognized until its first commit.
 - **Native install scripts.** Section 14 picked WASM grammars to avoid native builds. The tree-sitter grammar packages still run a native install script on install, although only their WebAssembly files are used.

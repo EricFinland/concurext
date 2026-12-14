@@ -1,9 +1,9 @@
 # Open questions
 
-Questions that change what gets built and need a decision from the owner. Answer them here (with date) and move durable answers into an ADR.
+Questions that change what gets built and still need a decision. Answer them here (with date) and move durable answers into an ADR.
 
-1. **Open source or closed?** Plan assumed an open-source core (daemon, hooks, MCP) and a paid hosted relay. **Decided 2026-12-13: open source, MIT** (see `LICENSE`). The owner will not host anything (see item 7).
-2. **Name.** Concurext was chosen and cleared on package registries, GitHub, domains and web search (2026-11-09). Still owed: a direct USPTO (and EUIPO if selling in Europe) search before spending money on branding. Claim the npm name, GitHub org and a domain when ready (see `research/naming.md`).
+1. **Open source or closed?** Plan assumed an open-source core (daemon, hooks, MCP) and a paid hosted relay. **Decided 2026-12-13: open source, MIT** (see `LICENSE`). Nothing will be hosted by the project (see item 7).
+2. **Name.** Concurext was chosen and cleared on package registries, GitHub, domains and web search (2026-11-09). Still to do: a direct USPTO (and EUIPO if selling in Europe) search before spending money on branding. Claim the npm name, GitHub org and a domain when ready (see `research/naming.md`).
 3. **Optional LLM summarizer for intents.** Off by default in v1. Is it worth an API key prompt in onboarding, or keep it fully LLM-free?
 4. **Enforce mode default for protected modules.** Teams may want "never let two agents touch `billing/` at once" as a hard rule. Keep it opt-in per path?
 5. **Cross-machine canary.** Requires moving code between machines, which conflicts with "metadata only". Leave out, or offer an explicit opt-in where the relay never sees plaintext?

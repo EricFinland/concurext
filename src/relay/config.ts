@@ -7,7 +7,7 @@ export function identityPath(): string {
   return path.join(concurextHome(), "identity.json");
 }
 
-/** Private keys live in a file only the owner can read (where the platform supports modes). */
+/** Private keys live in a file only its owner can read (where the platform supports modes). */
 export function saveIdentity(identity: Identity): void {
   const file = identityPath();
   mkdirSync(path.dirname(file), { recursive: true });
