@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RealGit } from "../git.js";
@@ -348,5 +350,24 @@ describe("engine", () => {
       if (ceiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
       else process.env.GIT_CEILING_DIRECTORIES = ceiling;
     }
+  });
+
+  it("starts a session in a brand-new repo before its first commit", async () => {
+    const fresh = path.join(fixture.root, "fresh");
+    mkdirSync(fresh);
+    execFileSync("git", ["init", "-q", "-b", "main"], {
+      cwd: fresh,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    const a = agent("dddddddd-4", fresh);
+    expect(await a.start()).toBeNull(); // alone in the repo: nothing to inject yet
+    const session = store.getSession("claude-code:dddddddd-4");
+    expect(session?.workspace).toBe(fresh);
+    expect(session?.branch).toBe("main");
+    expect(eventTypes()).toContain("session.started");
+
+    // No commit means no baseline: the hook path stays quiet instead of failing.
+    expect(await a.prompt("First change before any commit.")).toBeNull();
   });
 });
