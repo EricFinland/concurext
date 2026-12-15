@@ -62,6 +62,12 @@ export class RealGit implements GitOps {
     const cached = this.repoCache.get(key);
     if (cached && this.now() - cached.at < this.ttlMs) return cached.info;
 
+    const info = await this.readRepoInfo(cwd);
+    this.repoCache.set(key, { at: this.now(), info });
+    return info;
+  }
+
+  private async readRepoInfo(cwd: string): Promise<RepoInfo | null> {
     const out = await git(cwd, [
       "rev-parse",
       "--path-format=absolute",
@@ -70,19 +76,35 @@ export class RealGit implements GitOps {
       "--abbrev-ref",
       "HEAD",
     ]);
-    let info: RepoInfo | null = null;
     if (out) {
       const [toplevel, commonDir, branch] = out.split(/\r?\n/);
       if (toplevel && commonDir) {
-        info = {
+        return {
           workspace: path.resolve(toplevel),
           repo: canonicalPath(commonDir),
           branch: branch || "HEAD",
         };
       }
     }
-    this.repoCache.set(key, { at: this.now(), info });
-    return info;
+    // An unborn branch (a repo with no commits yet) has no HEAD commit, so
+    // `--abbrev-ref HEAD` fails and the single call above prints nothing at all.
+    // The paths still resolve, and symbolic-ref names the branch. Every other
+    // repo keeps the one git call, which matters on the hook's short budget.
+    const paths = await git(cwd, [
+      "rev-parse",
+      "--path-format=absolute",
+      "--show-toplevel",
+      "--git-common-dir",
+    ]);
+    if (!paths) return null;
+    const [toplevel, commonDir] = paths.split(/\r?\n/);
+    if (!toplevel || !commonDir) return null;
+    const unborn = await git(cwd, ["symbolic-ref", "--short", "HEAD"]);
+    return {
+      workspace: path.resolve(toplevel),
+      repo: canonicalPath(commonDir),
+      branch: unborn?.trim() || "HEAD",
+    };
   }
 
   async baselineCommit(workspace: string, branch: string): Promise<string | null> {
