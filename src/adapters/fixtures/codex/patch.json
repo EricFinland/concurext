@@ -1,0 +1,37 @@
+[
+  {
+    "cwd": "/repo",
+    "session_id": "example",
+    "hook_event_name": "SessionStart"
+  },
+  {
+    "cwd": "/repo",
+    "session_id": "example",
+    "prompt": "Update demo.txt",
+    "hook_event_name": "UserPromptSubmit"
+  },
+  {
+    "cwd": "/repo",
+    "session_id": "example",
+    "tool_input": {
+      "command": "*** Begin Patch\n*** Update File: demo.txt\n@@\n-first\n+second\n*** End Patch"
+    },
+    "tool_name": "apply_patch",
+    "hook_event_name": "PreToolUse"
+  },
+  {
+    "cwd": "/repo",
+    "session_id": "example",
+    "tool_input": {
+      "command": "*** Begin Patch\n*** Update File: demo.txt\n@@\n-first\n+second\n*** End Patch"
+    },
+    "tool_name": "apply_patch",
+    "hook_event_name": "PostToolUse"
+  },
+  {
+    "cwd": "/repo",
+    "session_id": "example",
+    "hook_event_name": "SessionEnd",
+    "reason": "other"
+  }
+]

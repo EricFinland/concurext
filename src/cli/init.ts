@@ -56,9 +56,10 @@ export function hookCommand(home = concurextHome()): string {
   return `node "${homeRunnerPath(home).split(path.sep).join("/")}" hook ${MARKER}`;
 }
 
-function entries(command: string): Record<string, HookEntry> {
+function entries(command: string, codex: boolean): Record<string, HookEntry> {
   const result: Record<string, HookEntry> = {};
-  for (const { event, matcher, timeout } of HOOK_EVENTS) {
+  for (const { event, matcher: claudeMatcher, timeout } of HOOK_EVENTS) {
+    const matcher = codex && claudeMatcher ? "^apply_patch$" : claudeMatcher;
     result[event] = {
       ...(matcher ? { matcher } : {}),
       hooks: [{ type: "command", command, timeout }],
@@ -72,14 +73,14 @@ export function isOurs(entry: HookEntry): boolean {
 }
 
 /** Pure merge, exported for tests: drops our old entries and adds current ones. */
-export function mergeSettings(settings: Settings, command: string | null): Settings {
+export function mergeSettings(settings: Settings, command: string | null, codex = false): Settings {
   const hooks: Record<string, HookEntry[]> = {};
   for (const [event, list] of Object.entries(settings.hooks ?? {})) {
     const kept = (Array.isArray(list) ? list : []).filter((entry) => !isOurs(entry));
     if (kept.length > 0) hooks[event] = kept;
   }
   if (command) {
-    for (const [event, entry] of Object.entries(entries(command))) {
+    for (const [event, entry] of Object.entries(entries(command, codex))) {
       hooks[event] = [...(hooks[event] ?? []), entry];
     }
   }
@@ -113,17 +114,15 @@ function sameDir(a: string, b: string): boolean {
   return canonicalPath(real(a)) === canonicalPath(real(b));
 }
 
-const LOCAL_SETTINGS = ".claude/settings.local.json";
-
 /**
  * Make sure git ignores the per-worktree settings file. Claude Code's own setup usually adds
  * it to .gitignore. When nothing does, add it to info/exclude (shared by all worktrees), which
  * changes nothing that is committed. Returns the exclude file when it was changed.
  */
-function ensureIgnored(root: string): string | null {
+function ensureIgnored(root: string, localSettings: string): string | null {
   // Exit 0: ignored. Exit 1: not ignored. Anything else: leave it alone.
   try {
-    execFileSync("git", ["check-ignore", "-q", LOCAL_SETTINGS], {
+    execFileSync("git", ["check-ignore", "-q", localSettings], {
       cwd: root,
       stdio: "ignore",
       windowsHide: true,
@@ -139,7 +138,7 @@ function ensureIgnored(root: string): string | null {
     mkdirSync(path.dirname(exclude), { recursive: true });
     const current = existsSync(exclude) ? readFileSync(exclude, "utf8") : "";
     const separator = current === "" || current.endsWith("\n") ? "" : "\n";
-    appendFileSync(exclude, `${separator}${LOCAL_SETTINGS}\n`);
+    appendFileSync(exclude, `${separator}${localSettings}\n`);
     return exclude;
   } catch {
     return null;
@@ -147,13 +146,27 @@ function ensureIgnored(root: string): string | null {
 }
 
 export function runInit(args: string[]): number {
+  const index = args.indexOf("--agent");
+  const agent = index < 0 ? "claude-code" : args[index + 1];
+  if (
+    (agent !== "codex" && agent !== "claude-code") ||
+    args.some((a) => a.startsWith("--agent="))
+  ) {
+    console.error("Expected --agent codex or --agent claude-code");
+    return 1;
+  }
+  const codex = agent === "codex";
+  const label = codex ? "Codex" : "Claude Code";
+  const localSettings = codex ? ".codex/hooks.json" : ".claude/settings.local.json";
   const user = args.includes("--user");
   const remove = args.includes("--remove");
 
   let file: string;
   let root: string | null = null;
   if (user) {
-    file = path.join(homedir(), ".claude", "settings.json");
+    file = codex
+      ? path.join(process.env.CODEX_HOME || path.join(homedir(), ".codex"), "hooks.json")
+      : path.join(homedir(), ".claude", "settings.json");
   } else {
     root = git(process.cwd(), ["rev-parse", "--show-toplevel"]);
     if (!root) {
@@ -166,7 +179,7 @@ export function runInit(args: string[]): number {
       return 1;
     }
     root = path.resolve(root);
-    file = path.join(root, ".claude", "settings.local.json");
+    file = path.join(root, localSettings);
   }
 
   let settings: Settings = {};
@@ -217,17 +230,18 @@ export function runInit(args: string[]): number {
     return 1;
   }
 
-  const next = mergeSettings(settings, hookCommand());
+  const command = codex ? `${hookCommand()} --vendor codex` : hookCommand();
+  const next = mergeSettings(settings, command, codex);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
 
   console.log(`Wrote Concurext hooks to ${file}`);
   console.log(`They run ${runner}, which stays silent if Concurext is moved or uninstalled.`);
   if (user) {
-    console.log("Every Claude Code session on this machine will now report to the local daemon.");
+    console.log(`Installing hooks for all ${label} sessions on this machine.`);
   } else if (root) {
-    const exclude = ensureIgnored(root);
-    if (exclude) console.log(`Added ${LOCAL_SETTINGS} to ${exclude} so git ignores it.`);
+    const exclude = ensureIgnored(root, localSettings);
+    if (exclude) console.log(`Added ${localSettings} to ${exclude} so git ignores it.`);
     console.log("This file is per worktree and not committed. Run `concurext init` in each");
     console.log("worktree, or use `concurext init --user` once to cover all of them.");
     if (sameDir(root, homedir())) {
@@ -239,6 +253,7 @@ export function runInit(args: string[]): number {
       );
     }
   }
-  console.log("Start a new Claude Code session to pick the hooks up.");
+  console.log(`Start a new ${label} session to pick the hooks up.`);
+  if (codex) console.log("Review and trust the Concurext hooks in /hooks before use.");
   return 0;
 }

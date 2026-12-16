@@ -96,6 +96,8 @@ export interface HookEvent {
   model?: string;
   prompt?: string;
   tool?: ToolCall;
+  /** A Codex patch can touch multiple paths in one tool call. */
+  tools?: ToolCall[];
   endReason?: string;
 }
 

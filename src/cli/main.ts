@@ -24,7 +24,7 @@ const RECORDING = new Set([
 const HELP = `concurext: shared awareness for parallel AI coding agents
 
 Usage:
-  concurext init [--user] [--remove]   Install (or remove) the Claude Code hooks
+  concurext init [--agent codex|claude-code] [--user] [--remove]   Manage hooks (default Claude Code)
   concurext status [--watch] [--json]  Show active agents, leases and contract changes
   concurext doctor [--json]            Check the install, hooks, daemon and team setup
   concurext login [--github <user>]    Prove which GitHub user this machine belongs to

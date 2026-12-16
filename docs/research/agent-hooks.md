@@ -89,7 +89,7 @@ Ship as a Claude Code plugin with `hooks/hooks.json` plus MCP server config. `co
 - Events: `SessionStart`, `SessionEnd`, `SubagentStart`, `SubagentStop`, `PreToolUse`, `PermissionRequest`, `PostToolUse`, `PreModelRequest`, `PostModelRequest`, `PreCompact`, `PostCompact`, `UserPromptSubmit`, `Stop`, `Interrupt`.
 - Context injection: `SessionStart`, `SubagentStart`, `UserPromptSubmit` (stdout or `hookSpecificOutput.additionalContext`), `PreToolUse` and `PostToolUse` (`hookSpecificOutput.additionalContext`).
 - Timeouts: default 600 s; `SessionEnd` and `Interrupt` 1 s (max 3 s).
-- UNCONFIRMED: exact field names (came from a summary), whether hooks are behind a feature flag in the current release, and the tool names and input shapes for Codex's file-edit tool (it may use an apply-patch style tool, which means parsing a patch to find edit regions).
+- Verified with Codex CLI 0.178.0-alpha.5 on Windows against a scripted local model. Hooks were enabled by default and required review. The sanitized [fixture](../../src/adapters/fixtures/codex/patch.json) keeps only fields read by the adapter and replaces the working directory and session id. Both tool events report `apply_patch` with the patch in `tool_input.command`. See the [hook reference](https://developers.openai.com/codex/hooks/).
 
 ---
 

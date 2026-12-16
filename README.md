@@ -206,6 +206,12 @@ npm uninstall -g concurext
 
 If you used the plugin, run `claude plugin uninstall concurext@concurext` instead of the `init --remove` steps. Local state (the daemon database and log, the hook runner `hook.mjs` and `install.json`, and this machine's keys if you signed in) is in `~/.concurext`, or in the folder the `CONCUREXT_HOME` environment variable names if you set one. Delete that folder to remove everything.
 
+### Codex CLI
+
+Run `concurext init --agent codex` in a trusted project, or add `--user` to use `$CODEX_HOME/hooks.json` (default `~/.codex/hooks.json`). Choose one scope to avoid duplicate events. Review the commands in Codex with `/hooks` and start a fresh session. Add `--remove` to the same command to uninstall.
+
+Codex and Claude Code share the same local board. Codex reports prompts and edits made with `apply_patch`, including multi-file changes. Shell commands are not parsed as patches.
+
 ## See it run
 
 No install needed: [open this repository in GitHub Codespaces](https://codespaces.new/EricFinland/concurext?quickstart=1), wait for the setup to finish, and run `npm run demo` in its terminal.
@@ -461,7 +467,7 @@ What has **not** been measured: catch rate with real agents, which is the number
 
 | Command | What it does |
 |---|---|
-| `init [--user] [--remove]` | Install or remove the Claude Code hooks |
+| `init [--agent codex] [--user] [--remove]` | Install or remove hooks (default Claude Code) |
 | `status [--watch] [--json]` | Active agents, leases, unmerged contract changes, team state |
 | `doctor [--json]` | Check the install, hooks, daemon, Claude Code and team setup |
 | `login [--github <user>] [--key <path>]` | Prove which GitHub user this machine belongs to |
@@ -485,7 +491,7 @@ From a clone without a global install, run them as `node dist/cli/main.js <comma
 
 **Not built yet:**
 
-- Canary merges (trial-merging all active worktrees and running your typecheck), the MCP server, Codex and Cursor adapters. `concurext.toml` so far only carries the `[team]` table.
+- Canary merges (trial-merging all active worktrees and running your typecheck), the MCP server and the Cursor adapter. `concurext.toml` so far only carries the `[team]` table.
 - The benchmark runner with real headless agents. The real-session harness is a first step toward it.
 - For teams: a container image, sign-in for people without an SSH key on GitHub, hosts other than GitHub, a metadata-only privacy mode, relay persistence across restarts. A hosted relay is not planned: each team runs its own.
 
