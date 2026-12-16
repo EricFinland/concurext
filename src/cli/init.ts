@@ -230,7 +230,7 @@ export function runInit(args: string[]): number {
     return 1;
   }
 
-  const command = codex ? hookCommand() + " --vendor codex" : hookCommand();
+  const command = codex ? `${hookCommand()} --vendor codex` : hookCommand();
   const next = mergeSettings(settings, command, codex);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
@@ -238,7 +238,7 @@ export function runInit(args: string[]): number {
   console.log(`Wrote Concurext hooks to ${file}`);
   console.log(`They run ${runner}, which stays silent if Concurext is moved or uninstalled.`);
   if (user) {
-    console.log("Installing hooks for all " + label + " sessions on this machine.");
+    console.log(`Installing hooks for all ${label} sessions on this machine.`);
   } else if (root) {
     const exclude = ensureIgnored(root, localSettings);
     if (exclude) console.log(`Added ${localSettings} to ${exclude} so git ignores it.`);
@@ -253,7 +253,7 @@ export function runInit(args: string[]): number {
       );
     }
   }
-  console.log("Start a new " + label + " session to pick the hooks up.");
+  console.log(`Start a new ${label} session to pick the hooks up.`);
   if (codex) console.log("Review and trust the Concurext hooks in /hooks before use.");
   return 0;
 }

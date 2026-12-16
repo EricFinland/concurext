@@ -97,14 +97,31 @@ describe("hook shim and daemon, end to end", () => {
     );
   });
 
-  it("shares Claude Code intent with Codex through the same daemon", () => {
+  it("shares intent in both directions between Claude Code and Codex", () => {
+    expect(cli(["daemon", "start"]).status).toBe(0);
+    const claude = { session_id: "claude-peer", cwd: fixture.worktree("feat/summary") };
+    hook({ ...claude, hook_event_name: "SessionStart" });
+    hook({ ...claude, hook_event_name: "UserPromptSubmit", prompt: "Summarize weekly totals." });
+
     const cwd = fixture.worktree("feat/codex");
     const send = (payload: unknown) => cli(["hook", "--vendor", "codex"], JSON.stringify(payload));
     const out = send({ session_id: "codex-test", cwd, hook_event_name: "SessionStart" });
     expect(out.status).toBe(0);
     const reply = JSON.parse(out.stdout).hookSpecificOutput;
     expect(reply.hookEventName).toBe("SessionStart");
-    expect(reply.additionalContext).toContain("Change user IDs from integers to UUID strings");
+    expect(reply.additionalContext).toContain("Summarize weekly totals");
+
+    send({
+      session_id: "codex-test",
+      cwd,
+      hook_event_name: "UserPromptSubmit",
+      prompt: "Export weekly totals as CSV.",
+    });
+    const next = hook({ ...claude, hook_event_name: "UserPromptSubmit", prompt: "Add subtotals." });
+    expect(JSON.parse(next.stdout).hookSpecificOutput.additionalContext).toContain(
+      "Export weekly totals as CSV",
+    );
+    hook({ ...claude, hook_event_name: "SessionEnd", reason: "exit" });
     const malformed = send({
       session_id: "codex-test",
       cwd,
