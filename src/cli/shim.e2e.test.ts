@@ -97,6 +97,25 @@ describe("hook shim and daemon, end to end", () => {
     );
   });
 
+  it("shares Claude Code intent with Codex through the same daemon", () => {
+    const cwd = fixture.worktree("feat/codex");
+    const send = (payload: unknown) => cli(["hook", "--vendor", "codex"], JSON.stringify(payload));
+    const out = send({ session_id: "codex-test", cwd, hook_event_name: "SessionStart" });
+    expect(out.status).toBe(0);
+    const reply = JSON.parse(out.stdout).hookSpecificOutput;
+    expect(reply.hookEventName).toBe("SessionStart");
+    expect(reply.additionalContext).toContain("Change user IDs from integers to UUID strings");
+    const malformed = send({
+      session_id: "codex-test",
+      cwd,
+      hook_event_name: "PreToolUse",
+      tool_name: "apply_patch",
+    });
+    expect(malformed.status).toBe(0);
+    expect(malformed.stdout).toBe("");
+    send({ session_id: "codex-test", cwd, hook_event_name: "SessionEnd", reason: "exit" });
+  });
+
   it("delivers through the exact command `concurext init` writes", () => {
     const c = fixture.worktree("feat/c");
     const init = spawnSync(process.execPath, [MAIN, "init"], { cwd: c, env, encoding: "utf8" });

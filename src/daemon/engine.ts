@@ -422,9 +422,11 @@ export class Engine {
       }
       case "pre_tool":
         if (event.tool) await this.beforeTool(session, event.tool);
+        for (const tool of event.tools ?? []) await this.beforeTool(session, tool);
         return this.deliver(session, "pre_tool", options);
       case "post_tool":
         if (event.tool) await this.afterTool(session, event.tool);
+        for (const tool of event.tools ?? []) await this.afterTool(session, tool);
         return this.deliver(session, "post_tool", options);
       default:
         return { context: null };

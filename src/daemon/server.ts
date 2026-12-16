@@ -3,7 +3,9 @@ import { statSync } from "node:fs";
 import { appendFile, mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import { formatClaudeCodeOutput, parseClaudeCodeHook } from "../adapters/claude-code.js";
+import { parseClaudeCodeHook } from "../adapters/claude-code.js";
+import { parseCodexHook } from "../adapters/codex.js";
+import { formatHookOutput } from "../adapters/hook.js";
 import { RealGit } from "../git.js";
 import { RelayClient } from "../relay/client.js";
 import { identityPath, loadIdentity } from "../relay/config.js";
@@ -251,7 +253,8 @@ export async function startDaemon(): Promise<RunningDaemon | null> {
         void close();
         return;
       }
-      if (req.method === "POST" && url === "/v1/hook/claude-code") {
+      if (req.method === "POST" && (url === "/v1/hook/claude-code" || url === "/v1/hook/codex")) {
+        const codex = url === "/v1/hook/codex";
         const received = Date.now();
         lastActivity = received;
         const budget = Number(req.headers["x-concurext-budget-ms"]) || DEFAULT_BUDGET_MS;
@@ -263,16 +266,16 @@ export async function startDaemon(): Promise<RunningDaemon | null> {
           if (!res.writableEnded) hungUp = true;
         });
         const body = await readBody(req);
-        void capture.record("claude-code", body);
+        void capture.record(codex ? "codex" : "claude-code", body);
 
         const payload = JSON.parse(body) as unknown;
-        const event = parseClaudeCodeHook(payload);
+        const event = codex ? parseCodexHook(payload) : parseClaudeCodeHook(payload);
         if (!event) return send(200);
         const result = await engine.handle(event, {
           // Never mark something delivered that the shim is no longer waiting for.
           expired: () => hungUp || Date.now() > deadline,
         });
-        return send(200, formatClaudeCodeOutput(payload, result.context));
+        return send(200, formatHookOutput(payload, result.context));
       }
       return send(404);
     } catch (error) {

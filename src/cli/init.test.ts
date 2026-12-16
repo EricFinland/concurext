@@ -61,6 +61,28 @@ describe("concurext init", () => {
       encoding: "utf8",
     });
 
+  it("installs and removes only our Codex hooks, including with a custom CODEX_HOME", () => {
+    const dir = newRepo();
+    const env = { CODEX_HOME: path.join(temp, "codex home") };
+    const file = path.join(dir, ".codex", "hooks.json");
+    const args = ["--agent", "codex"];
+    expect(init(dir, args).status).toBe(0);
+    const installed = JSON.parse(readFileSync(file, "utf8"));
+    expect(installed.hooks.PreToolUse[0].matcher).toBe("^apply_patch$");
+    expect(installed.hooks.PostToolUse[0].hooks[0].command).toContain("--vendor codex");
+    expect(existsSync(settingsFile(dir))).toBe(false);
+    const other = { hooks: [{ type: "command", command: "echo ok" }] };
+    installed.hooks.SessionStart.push(other);
+    writeFileSync(file, JSON.stringify(installed));
+    expect(init(dir, args).status).toBe(0);
+    expect(JSON.parse(readFileSync(file, "utf8")).hooks.PostToolUse).toHaveLength(1);
+    expect(init(dir, [...args, "--remove"]).status).toBe(0);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ hooks: { SessionStart: [other] } });
+    expect(init(dir, [...args, "--user"], env).status).toBe(0);
+    expect(existsSync(path.join(env.CODEX_HOME, "hooks.json"))).toBe(true);
+    expect(init(dir, ["--agent", "unknown"]).status).not.toBe(0);
+  });
+
   const settingsFile = (repo: string) => path.join(repo, ".claude", "settings.local.json");
   const readSettings = (repo: string) => JSON.parse(readFileSync(settingsFile(repo), "utf8"));
   const ignored = (repo: string) =>
