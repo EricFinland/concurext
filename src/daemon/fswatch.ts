@@ -76,6 +76,8 @@ class WorkspaceWatcher {
       );
       watcher.on("error", (error) => this.fail(error));
       this.watchers.push(watcher);
+      // Recursive fs.watch can succeed even when the root does not exist on Linux.
+      await stat(this.root);
     } catch (error) {
       this.fail(error);
       return;
